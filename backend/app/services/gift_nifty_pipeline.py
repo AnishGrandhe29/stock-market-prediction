@@ -41,13 +41,18 @@ logger = logging.getLogger(__name__)
 # Constants
 # ──────────────────────────────────────────────────────────────────────────────
 
-# Yahoo Finance ticker for GIFT NIFTY (NSE IFSC futures, closest proxy)
-# Priority list: try each in order until one succeeds
+# Yahoo Finance tickers for genuine overnight proxies.
+# Priority list: try each in order until one succeeds.
+# These instruments trade during SGX/GIFT NIFTY hours (evening IST to pre-open IST).
 GIFT_NIFTY_TICKERS = [
-    "^NSEMDCP50",   # Midcap 50 (sometimes available)
-    "NIFTYBEES.NS", # ETF proxy for NIFTY, trades on NSE hours
+    "ES=F",    # S&P 500 E-mini Futures – trades ~23h/day, highest GIFT correlation
+    "NQ=F",    # NASDAQ-100 E-mini Futures – backup
+    "YM=F",    # Dow Jones Futures – secondary backup
 ]
-SGXNIFTY_TICKER = "SGX_NIFTY"  # placeholder – replaced by yfinance proxy
+# Note: 'NIFTYBEES.NS' and '^NSEMDCP50' were removed because:
+#   NIFTYBEES.NS only trades 09:15–15:30 IST – no pre-open data exists,
+#   making data_quality always 0 and gap_abs always stale/wrong.
+SGXNIFTY_TICKER = "ES=F"  # best available proxy
 
 # Best available proxy: SGX NIFTY / GIFT NIFTY typically tracked via
 # Nifty Futures (CME Globex) or through SGXNF contracts. Since no direct
@@ -399,9 +404,25 @@ def get_latest_gift_features(prev_close: float,
 
     Called by the prediction service BEFORE NIFTY market opens.
 
+    ⚠  GAP UNITS FIX
+    -----------------
+    ES=F trades at ~5200 while NIFTY trades at ~24000.  Computing
+    gap_abs = ES=F_last − NIFTY_prev_close would give ≈ −19000 pts,
+    completely corrupting the overnight encoder.
+
+    Instead we measure the proxy's OVERNIGHT % RETURN and then
+    scale it to NIFTY equivalent points:
+
+        proxy_overnight_pct  = (proxy_last / proxy_prev_close) − 1
+        gap_pct              = proxy_overnight_pct            (dimensionless)
+        gap_abs              = gap_pct × NIFTY_prev_close     (NIFTY pts)
+
+    This keeps gap_abs in the same ±500 pt range that the model was
+    trained on and avoids cross-index contamination.
+
     Parameters
     ----------
-    prev_close : Previous NIFTY closing price.
+    prev_close : Previous NIFTY 50 closing price.
 
     Returns
     -------
@@ -413,55 +434,91 @@ def get_latest_gift_features(prev_close: float,
     today = date.today()
 
     # Try multiple proxy tickers
-    gift_last    = None
-    overnight_vol = None
+    proxy_last       = None
+    proxy_prev_close = None
+    overnight_vol    = None
     gift_trend_slope = 0.0
     gift_momentum_5d = 0.0
-    data_quality = 0
+    data_quality     = 0
+    used_ticker      = None
 
     for ticker in GIFT_NIFTY_TICKERS:
         intraday = _fetch_intraday(ticker, interval="5m", period=period_intraday)
         if not intraday.empty:
-            gift_last     = _get_gift_last_pre_open(intraday, today)
+            proxy_last    = _get_gift_last_pre_open(intraday, today)
             overnight_vol = _compute_overnight_volatility(intraday, today)
-            if gift_last is not None:
+            if proxy_last is not None:
                 data_quality = 1
-                # Trend slope
+                used_ticker  = ticker
+
+                # Trend slope — normalised to % per candle so it is
+                # comparable across ES=F / NQ=F price levels
                 idx_int = intraday.index
                 if idx_int.tz is None:
                     idx_int = idx_int.tz_localize("UTC")
-                cutoff_utc = (datetime(today.year, today.month, today.day)
-                              + PRE_OPEN_CUTOFF_IST - IST_OFFSET
-                              ).replace(tzinfo=timezone.utc)
+                cutoff_utc = (
+                    datetime(today.year, today.month, today.day)
+                    + PRE_OPEN_CUTOFF_IST - IST_OFFSET
+                ).replace(tzinfo=timezone.utc)
                 recent = intraday[idx_int < cutoff_utc].tail(SLOPE_LOOKBACK)
                 if len(recent) >= 2:
-                    y = recent["close"].values
-                    x = np.arange(len(y), dtype=float)
-                    gift_trend_slope = float(np.polyfit(x, y, 1)[0])
+                    y  = recent["close"].values
+                    x  = np.arange(len(y), dtype=float)
+                    raw_slope = float(np.polyfit(x, y, 1)[0])
+                    # normalise: slope as fraction of average price
+                    avg_px = float(y.mean()) + 1e-8
+                    gift_trend_slope = raw_slope / avg_px
+
+                # Reference price for proxy (needed for % return)
+                proxy_prev_close = float(intraday["close"].iloc[0])
                 break
 
     # Daily fallback
-    if gift_last is None:
+    if proxy_last is None:
         for ticker in GIFT_NIFTY_TICKERS:
             daily_df = _fetch_daily(ticker, period=period_daily)
             if not daily_df.empty:
-                gift_last = float(daily_df["close"].iloc[-1])
+                proxy_last = float(daily_df["close"].iloc[-1])
+                proxy_prev_close = (
+                    float(daily_df["close"].iloc[-2])
+                    if len(daily_df) >= 2 else proxy_last
+                )
                 if len(daily_df) >= MOMENTUM_DAYS + 1:
                     gift_momentum_5d = float(
                         daily_df["close"].pct_change(MOMENTUM_DAYS).iloc[-1]
                     )
-                data_quality = 0
+                data_quality  = 0
+                used_ticker   = ticker
                 break
 
-    # Final fallback: use NIFTY futures proxy (S&P 500 overnight movement)
-    if gift_last is None:
-        logger.warning("Could not fetch GIFT NIFTY from any proxy. "
-                       "Using prev_close as gift_last (no gap signal).")
-        gift_last = prev_close
-        data_quality = -1   # signal that no GIFT data was available
+    # ── Derive gap in NIFTY-equivalent units ──
+    if proxy_last is None or proxy_prev_close is None:
+        logger.warning("Could not fetch GIFT NIFTY from any proxy — using zero gap.")
+        gap_pct  = 0.0
+        gap_abs  = 0.0
+        data_quality = -1
+    else:
+        # proxy overnight % return (dimensionless)
+        proxy_overnight_pct = (proxy_last / (proxy_prev_close + 1e-8)) - 1.0
+        # Clamp to ±5% to prevent outliers poisoning the encoder
+        proxy_overnight_pct = float(np.clip(proxy_overnight_pct, -0.05, 0.05))
+        gap_pct = proxy_overnight_pct
+        # Convert to NIFTY-equivalent index points
+        gap_abs = gap_pct * prev_close
+        logger.info(
+            "[GIFT] ticker=%s proxy_last=%.2f proxy_ref=%.2f "
+            "proxy_ret=%.4f%%  nifty_gap_pts=%.1f",
+            used_ticker, proxy_last, proxy_prev_close,
+            proxy_overnight_pct * 100, gap_abs,
+        )
 
-    gap_abs = gift_last - prev_close
-    gap_pct = gap_abs / (prev_close + 1e-8)
+    # gift_momentum_5d from intraday path (not yet computed above)
+    if gift_momentum_5d == 0.0 and used_ticker and data_quality == 1:
+        daily_df = _fetch_daily(used_ticker, period=period_daily)
+        if not daily_df.empty and len(daily_df) >= MOMENTUM_DAYS + 1:
+            gift_momentum_5d = float(
+                daily_df["close"].pct_change(MOMENTUM_DAYS).iloc[-1]
+            )
 
     return {
         "gap_abs"          : float(gap_abs),
@@ -471,7 +528,10 @@ def get_latest_gift_features(prev_close: float,
         "gift_momentum_5d" : float(gift_momentum_5d),
         "gap_z_score"      : 0.0,   # cannot compute at inference without rolling ctx
         "data_quality"     : int(data_quality),
-        "gift_last"        : float(gift_last),
+        # ── diagnostic fields (not fed to model) ──
+        "proxy_last"       : float(proxy_last) if proxy_last else 0.0,
+        "proxy_prev_close" : float(proxy_prev_close) if proxy_prev_close else 0.0,
+        "used_ticker"      : used_ticker or "none",
         "prev_close"       : float(prev_close),
     }
 
@@ -523,6 +583,8 @@ def build_full_training_dataset(period: str = "2y") -> pd.DataFrame:
 # Feature column names (exported for use in model configurations)
 # ──────────────────────────────────────────────────────────────────────────────
 
+# Feature column names exported for use in model configurations.
+# MUST match training/02_feature_engineering.py GIFT_FEATURE_COLS exactly.
 GIFT_FEATURE_COLS = [
     "gap_abs",
     "gap_pct",
@@ -533,4 +595,4 @@ GIFT_FEATURE_COLS = [
     "data_quality",
 ]
 
-N_GIFT_FEATURES = len(GIFT_FEATURE_COLS)
+N_GIFT_FEATURES = len(GIFT_FEATURE_COLS)  # = 7

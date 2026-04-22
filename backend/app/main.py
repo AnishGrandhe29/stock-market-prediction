@@ -11,6 +11,7 @@ from app.config import settings
 from app.core.database import init_db, close_db
 from app.api.v1 import auth, stocks, predictions, users, websocket, news, model_info
 from app.services.scheduler import start_scheduler, stop_scheduler
+from app.services.ml_service import clear_prediction_cache
 import sys
 import io
 
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
     """Application lifecycle manager."""
     # Startup
     await init_db()
+    clear_prediction_cache()   # flush any stale in-process predictions
     start_scheduler()  # Start background data fetching
     print("✅ Application started with background scheduler")
     yield

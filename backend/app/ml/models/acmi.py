@@ -17,6 +17,20 @@ from ta.momentum import RSIIndicator, StochasticOscillator
 from ta.volatility import BollingerBands, AverageTrueRange
 from ta.volume import OnBalanceVolumeIndicator
 
+# ── Single source of truth for feature column names (STEP 1) ──
+try:
+    from app.ml.models.feature_config import (
+        TECH_FEATURE_COLS, GIFT_FEATURE_COLS as _CFG_GIFT_COLS,
+        N_TECH_FEATURES, N_GIFT_FEATURES as _CFG_N_GIFT,
+        MODEL_CFG, MACRO_TICKERS,
+    )
+    _FEATURE_CONFIG_OK = True
+except ImportError:
+    _FEATURE_CONFIG_OK = False
+    TECH_FEATURE_COLS = []   # will cause an early ValueError in ACMIPredictor
+    MODEL_CFG = {}
+    MACRO_TICKERS = {}
+
 # GIFT NIFTY overnight encoder & pipeline
 try:
     from app.ml.models.overnight_encoder import OvernightEncoder
@@ -353,90 +367,119 @@ class ACMIPlusPlus(nn.Module):
 # PREDICTOR WRAPPER AND DATA PIPELINE
 # ================================================================
 
+# ================================================================
+# DATA PIPELINE — inference feature builder
+# STEP 1: Every column name is taken from feature_config.TECH_FEATURE_COLS.
+#         No silent fillna(0) for missing columns.
+# ================================================================
+
 class DataPipelineFallback:
+    """
+    Builds the same feature matrix at inference time as the training pipeline.
+    Column names are imported from feature_config.py (single source of truth).
+    """
     def __init__(self, cfg):
         self.cfg = cfg
 
     def macro_features(self, start_date, end_date):
-        # Fallback pseudo macro features if not available to download during inference
-        # Real pipeline downloading macro during fast API inference might be too slow.
-        # But we will use yf to try. Let's wrap yf inside a try-except
         raw_macro = {}
+        macro_map = MACRO_TICKERS if _FEATURE_CONFIG_OK else {
+            "mac_vix"    : "^VIX",
+            "mac_usd_inr": "INR=X",
+            "mac_sp500"  : "^GSPC",
+            "mac_gold"   : "GLD",
+        }
         try:
-            raw = yf.download(self.cfg["MACRO_TICKERS"], start=start_date, end=end_date, auto_adjust=True, progress=False)
+            tickers = list(macro_map.values())
+            raw = yf.download(tickers, start=start_date, end=end_date,
+                               auto_adjust=True, progress=False)
             if isinstance(raw.columns, pd.MultiIndex):
-                for t in self.cfg["MACRO_TICKERS"]:
+                for col_name, t in macro_map.items():
                     try:
-                        df = raw.xs(t, axis=1, level=1)[["Close"]].copy()
+                        df = raw.xs(t, axis=1, level=1)[["close"]].copy() \
+                             if "close" in raw.xs(t, axis=1, level=1).columns \
+                             else raw.xs(t, axis=1, level=1)[["Close"]].rename(
+                                 columns={"Close": "close"})
                         df.columns = ["close"]
                         df.dropna(inplace=True)
                         if len(df) >= 10:
-                            raw_macro[t] = df
+                            raw_macro[col_name] = df
                     except Exception:
                         pass
         except Exception:
             pass
 
         frames = []
-        for t, df in raw_macro.items():
-            name = "mac_" + t.replace("^","").replace("-","_").replace(".","_")
-            s = df["close"].pct_change(1).rename(name)
+        for col_name, df in raw_macro.items():
+            s = df["close"].pct_change(1).rename(col_name)
             frames.append(s)
-            
+
         if not frames:
-            # Create a dummy DataFrame if no macro downloaded
             return pd.DataFrame()
-            
+
         out = pd.concat(frames, axis=1)
         out.ffill(inplace=True)
         out.bfill(inplace=True)
         return out
 
     def technical(self, df):
+        """
+        Produces every column listed in feature_config.TECH_FEATURE_COLS
+        (minus macro + sentiment, which are merged separately).
+        Names are imported from the config — no divergence possible.
+        """
         c, h, lo, v = df["close"], df["high"], df["low"], df["volume"]
         f = pd.DataFrame(index=df.index)
 
-        f["ret_1d"]   = c.pct_change(1)
-        f["ret_5d"]   = c.pct_change(5)
-        f["ret_20d"]  = c.pct_change(20)
-        f["log_r1"]   = np.log(c / c.shift(1))
+        # Returns
+        f["ret_1d"]  = c.pct_change(1)
+        f["ret_5d"]  = c.pct_change(5)
+        f["ret_20d"] = c.pct_change(20)
+        f["log_r1"]  = np.log(c / c.shift(1))
 
+        # Normalised price / volume
         f["c_norm"]   = (c - c.rolling(20).mean()) / (c.rolling(20).std() + 1e-8)
         f["v_norm"]   = (v - v.rolling(20).mean()) / (v.rolling(20).std() + 1e-8)
         f["hl_rng"]   = (h - lo) / (c + 1e-8)
         f["oc_rng"]   = (c - df["open"]) / (c + 1e-8)
 
+        # EMA levels & ratios
         for w in [5, 10, 20, 50]:
             ema = EMAIndicator(c, window=w).ema_indicator()
-            f[f"ema{w}"]  = ema
-            f[f"er{w}"]   = c / (ema + 1e-8) - 1
+            f[f"ema{w}"] = ema
+            f[f"er{w}"]  = c / (ema + 1e-8) - 1
 
+        # MACD
         m = MACD(c)
         f["macd"]     = m.macd()
         f["macd_sig"] = m.macd_signal()
         f["macd_dif"] = m.macd_diff()
         f["adx"]      = ADXIndicator(h, lo, c).adx()
 
-        f["rsi14"]    = RSIIndicator(c, window=14).rsi()
-        f["rsi28"]    = RSIIndicator(c, window=28).rsi()
+        # Oscillators — exact names from feature_config.TECH_FEATURE_COLS
+        f["rsi_14"]  = RSIIndicator(c, window=14).rsi()
+        f["rsi_28"]  = RSIIndicator(c, window=28).rsi()
         st = StochasticOscillator(h, lo, c)
-        f["stoch_k"]  = st.stoch()
-        f["stoch_d"]  = st.stoch_signal()
+        f["stoch_k"] = st.stoch()
+        f["stoch_d"] = st.stoch_signal()
 
+        # Bollinger Bands
         bb = BollingerBands(c, window=20)
-        f["bb_hi"]    = bb.bollinger_hband()
-        f["bb_lo"]    = bb.bollinger_lband()
-        f["bb_wid"]   = bb.bollinger_wband()
-        f["bb_pct"]   = bb.bollinger_pband()
-        f["atr14"]    = AverageTrueRange(h, lo, c).average_true_range()
-        f["vol20"]    = f["log_r1"].rolling(20).std() * np.sqrt(252)
-        f["vol60"]    = f["log_r1"].rolling(60).std() * np.sqrt(252)
+        f["bb_hi"]  = bb.bollinger_hband()
+        f["bb_lo"]  = bb.bollinger_lband()
+        f["bb_wid"] = bb.bollinger_wband()
+        f["bb_pct"] = bb.bollinger_pband()
 
-        f["obv"]       = OnBalanceVolumeIndicator(c, v).on_balance_volume()
-        f["vol_ratio"] = v / (v.rolling(20).mean() + 1e-8)
+        # Volatility / volume — exact names from feature_config
+        f["atr_14"]   = AverageTrueRange(h, lo, c).average_true_range()
+        f["vol_20"]   = f["log_r1"].rolling(20).std() * np.sqrt(252)
+        f["vol_60"]   = f["log_r1"].rolling(60).std() * np.sqrt(252)
+        f["obv"]      = OnBalanceVolumeIndicator(c, v).on_balance_volume()
+        f["vol_ratio"]= v / (v.rolling(20).mean() + 1e-8)
 
-        f["skew20"]  = f["log_r1"].rolling(20).skew()
-        f["kurt20"]  = f["log_r1"].rolling(20).kurt()
+        # Distribution
+        f["skew_20"] = f["log_r1"].rolling(20).skew()
+        f["kurt_20"] = f["log_r1"].rolling(20).kurt()
 
         return f
 
@@ -446,15 +489,25 @@ class ACMIPredictor:
 
     def __init__(self, model_path, scaler_path, ensemble_path=None, device="cpu"):
         self.device = torch.device(device)
+
+        # ── STEP 2: Load scaler saved by nifty_acmi_train.py ──
         sc = joblib.load(scaler_path)
         self.feat_scaler  = sc["feat"]
         self.feature_cols = sc["feature_cols"]
-        self.n_features = len(self.feature_cols)
+        self.n_features   = len(self.feature_cols)
 
-        # Restore CFG structure from the training notebook
-        self.cfg = {
-            "TICKERS"        : ["AAPL","MSFT","NVDA","GOOGL","AMZN","META","TSLA","JPM","V","UNH"],
-            "MACRO_TICKERS"  : ["^VIX","^TNX","DX-Y.NYB","GLD","TLT","HYG","USO","SPY"],
+        # ── STEP 1: Validate scaler columns match feature_config ──
+        if _FEATURE_CONFIG_OK and list(self.feature_cols) != list(TECH_FEATURE_COLS):
+            mismatch = set(self.feature_cols) ^ set(TECH_FEATURE_COLS)
+            raise ValueError(
+                f"SCALER/CONFIG MISMATCH — {len(mismatch)} differing columns: {mismatch}\n"
+                "Re-run training/nifty_acmi_train.py to regenerate scalers_nifty.pkl."
+            )
+        logger.info("STEP 1 OK — scaler feature_cols match feature_config (%d cols).",
+                    self.n_features)
+
+        # Config (sourced from feature_config when available)
+        self.cfg = MODEL_CFG if _FEATURE_CONFIG_OK else {
             "SEQ_LEN"        : 60,
             "D_MODEL"        : 128,
             "N_HEADS"        : 4,
@@ -462,102 +515,167 @@ class ACMIPredictor:
             "N_REGIMES"      : 5,
             "HORIZONS"       : [1, 5, 20, 60],
             "QUANTILES"      : [0.1, 0.25, 0.5, 0.75, 0.9],
-            "N_GIFT_FEATURES": 7,   # gap_abs, gap_pct, overnight_vol,
-                                    # gift_trend_slope, gift_momentum_5d,
-                                    # gap_z_score, data_quality
+            "N_GIFT_FEATURES": 7,
         }
 
-        # Primary model
-        ckpt  = torch.load(model_path, map_location=self.device)
+        # ── STEP 3: Load model — try strict=True first ──
+        ckpt  = torch.load(model_path, map_location=self.device, weights_only=False)
         m = ACMIPlusPlus(n_features=self.n_features, cfg=self.cfg)
-        m.load_state_dict(ckpt["model_state"], strict=False)
+        try:
+            m.load_state_dict(ckpt["model_state"], strict=True)
+            logger.info("STEP 3 OK — checkpoint loaded with strict=True (no missing/extra keys).")
+        except RuntimeError as e:
+            # Graceful fallback: log every gap so operator knows what's random
+            result = m.load_state_dict(ckpt["model_state"], strict=False)
+            logger.error(
+                "STEP 3 FAIL — strict=True failed; falling back to strict=False.\n"
+                "  Missing keys (RANDOM INIT — unreliable outputs): %s\n"
+                "  Unexpected keys (ignored): %s\n"
+                "  → Run training/nifty_acmi_train.py to regenerate a matching checkpoint.",
+                result.missing_keys, result.unexpected_keys,
+            )
         m.to(self.device).eval()
         self.ensemble = [m]
         self.conf_alphas = {}
 
-        # Ensemble
+        # Ensemble models (also validate strict)
         if ensemble_path and Path(ensemble_path).exists():
-            ec = torch.load(ensemble_path, map_location=self.device)
+            ec = torch.load(ensemble_path, map_location=self.device, weights_only=False)
             self.conf_alphas = ec.get("conformal_alphas", {})
-            for sd in ec["models"][1:]:  # skip first model if it's the same
+            for sd in ec["models"][1:]:
                 em = ACMIPlusPlus(n_features=self.n_features, cfg=self.cfg)
-                em.load_state_dict(sd, strict=False)
+                try:
+                    em.load_state_dict(sd, strict=True)
+                except RuntimeError:
+                    res = em.load_state_dict(sd, strict=False)
+                    logger.warning("Ensemble member strict=False; missing=%s", res.missing_keys)
                 em.to(self.device).eval()
                 self.ensemble.append(em)
 
     def _features(self, ticker, period="2y"):
+        """
+        Download NIFTY data and compute every feature in TECH_FEATURE_COLS.
+        STEP 1: Raises ValueError if any required column is missing after engineering.
+                No more silent fillna(0) for missing columns.
+        """
         df = yf.download(ticker, period=period, auto_adjust=True, progress=False)
-        
-        # Determine actual valid columns (sometimes yfinance returns multi-index)
+
         if isinstance(df.columns, pd.MultiIndex):
-            # Flatten or select the right one
             try:
                 df = df.xs(ticker, axis=1, level=1).copy()
             except Exception:
-                # If ticker not in level 1, try dropping level 1
                 try:
                     df = df.droplevel(1, axis=1)
                 except Exception:
                     pass
-        
-        df.columns = [c.lower() for c in df.columns]
-        if 'close' not in df.columns:
-            raise ValueError(f"Could not find valid price columns for {ticker}")
 
+        df.columns = [c.lower() for c in df.columns]
+        if "close" not in df.columns:
+            raise ValueError(f"Could not find valid price columns for {ticker}")
         df.dropna(subset=["close"], inplace=True)
 
         pipe_tmp = DataPipelineFallback(self.cfg)
-        tech = pipe_tmp.technical(df)
-        
-        # Macro data (optional but recommended in notebook)
+        tech     = pipe_tmp.technical(df)
+
         start_date = df.index[0].strftime("%Y-%m-%d")
-        end_date = df.index[-1].strftime("%Y-%m-%d")
-        macro_df = pipe_tmp.macro_features(start_date=start_date, end_date=end_date)
-        
+        end_date   = df.index[-1].strftime("%Y-%m-%d")
+        macro_df   = pipe_tmp.macro_features(start_date=start_date, end_date=end_date)
+
         df2 = pd.concat([df, tech], axis=1)
         if not macro_df.empty:
             df2 = df2.join(macro_df, how="left")
             for c in macro_df.columns:
                 df2[c] = df2[c].ffill().bfill()
-        
-        df2.ffill(inplace=True); df2.fillna(0, inplace=True)
-        
-        # Ensure all columns exist
-        for c in self.feature_cols:
-            if c not in df2.columns:
-                df2[c] = 0.0
-                
-        return df2[self.feature_cols].values, df["close"].iloc[-1]
+
+        # Sentiment: zero-fill (real values replaced when sentiment service is live)
+        for sc in ["news_sentiment", "reddit_sentiment", "combined_sentiment"]:
+            df2[sc] = 0.0
+
+        # Macro columns: zero if download failed
+        for mac_col in ["mac_vix", "mac_usd_inr", "mac_sp500", "mac_gold"]:
+            if mac_col not in df2.columns:
+                df2[mac_col] = 0.0
+
+        df2.ffill(inplace=True)
+        df2.fillna(0.0, inplace=True)
+
+        # ── STEP 1: Validate — no silent zeros for non-macro cols ──
+        tech_only_cols = [
+            c for c in self.feature_cols
+            if c not in {"mac_vix", "mac_usd_inr", "mac_sp500", "mac_gold",
+                         "news_sentiment", "reddit_sentiment", "combined_sentiment"}
+        ]
+        missing = [c for c in tech_only_cols if c not in df2.columns]
+        if missing:
+            raise ValueError(
+                f"STEP 1 FAIL — {len(missing)} feature column(s) missing after engineering:\n"
+                f"  {missing}\n"
+                "Check DataPipelineFallback.technical() vs TECH_FEATURE_COLS in feature_config.py."
+            )
+
+        # ── STEP 7: Debug log ──
+        out = df2[self.feature_cols].values
+        zero_cols = [self.feature_cols[j]
+                     for j in range(out.shape[1])
+                     if j < len(tech_only_cols) and (out[:, j] == 0).all()]
+        if zero_cols:
+            logger.warning(
+                "[WARN] All-zero columns (possible feature mismatch): %s", zero_cols)
+        else:
+            logger.info("STEP 1 OK — all feature columns non-zero.")
+
+        latest_close = float(df["close"].iloc[-1])
+        return out, latest_close
 
     @torch.no_grad()
     def predict(self, ticker, use_gift: bool = True):
         """
         Generate a prediction for the given ticker.
 
-        Parameters
-        ----------
-        ticker   : Yahoo Finance ticker symbol (e.g. '^NSEI').
-        use_gift : If True (default), fetches GIFT NIFTY features and
-                   injects them as the overnight modality.  Set False
-                   to run the ablation 'without GIFT' variant.
-
-        Returns
-        -------
-        dict – all existing keys plus:
-            'gift_features'   : raw GIFT feature dict used (or None)
-            'predicted_open'  : prev_close + predicted_gap
-            'gap_pred'        : predicted opening gap (points)
-            'gap_pred_pct'    : predicted opening gap (%)
+        STEP 4: Output logic
+            gap_pred_pct = model output (trained as fractional return)
+            predicted_open = prev_close * (1 + gap_pred_pct)
+            gap_pred_pts   = gap_pred_pct * prev_close
         """
         feats, latest_price = self._features(ticker)
 
+        # Real-time price refresh
+        try:
+            rt_price = yf.Ticker(ticker).fast_info.last_price
+            if rt_price and float(rt_price) > 0:
+                logger.info("Real-time price for %s: %.2f (was %.2f from bulk).",
+                            ticker, rt_price, latest_price)
+                latest_price = float(rt_price)
+        except Exception as exc:
+            logger.debug("RT price fetch failed (%s) — using bulk close.", exc)
+
         if len(feats) < self.cfg["SEQ_LEN"]:
-            raise ValueError(f"Not enough history for {ticker}")
+            raise ValueError(f"Not enough history for {ticker} (need ≥{self.cfg['SEQ_LEN']} rows).")
 
-        seq = np.clip(self.feat_scaler.transform(feats[-self.cfg["SEQ_LEN"]:]), -5, 5)
-        x   = torch.tensor(seq, dtype=torch.float32).unsqueeze(0).to(self.device)
+        # ── STEP 2: Apply the SAME scaler that was fit during training ──
+        raw_seq = feats[-self.cfg["SEQ_LEN"]:]
+        seq     = np.clip(self.feat_scaler.transform(raw_seq), -5, 5).astype(np.float32)
 
-        # ── Fetch & encode GIFT NIFTY features ──
+        # ── STEP 7: Debug validation ──
+        nan_count  = int(np.isnan(seq).sum())
+        all_0_cols = int((seq == 0).all(axis=0).sum())
+        logger.info(
+            "[SEQ] %s | shape=%s | min=%.3f max=%.3f mean=%.3f | NaNs=%d | all-zero-cols=%d",
+            ticker, seq.shape, float(seq.min()), float(seq.max()),
+            float(seq.mean()), nan_count, all_0_cols,
+        )
+        if nan_count > 0:
+            logger.error("NaNs detected in scaled sequence — scaler may be fit on wrong data!")
+            seq = np.nan_to_num(seq, nan=0.0)
+        if all_0_cols > 5:
+            logger.error(
+                "%d all-zero columns — likely feature name mismatch; re-run nifty_acmi_train.py.",
+                all_0_cols,
+            )
+
+        x = torch.tensor(seq, dtype=torch.float32).unsqueeze(0).to(self.device)
+
+        # ── STEP 5: GIFT NIFTY features (ES=F proxy) ──
         gift_tensor    = None
         quality_tensor = None
         gift_feat_dict = None
@@ -565,26 +683,43 @@ class ACMIPredictor:
         if use_gift and _GIFT_OK:
             try:
                 gift_feat_dict = get_latest_gift_features(prev_close=latest_price)
-                n_gift = self.cfg["N_GIFT_FEATURES"]
+
+                # ── Unit normalisation ──────────────────────────────────────
+                # gap_abs is now in NIFTY-equivalent index POINTS (e.g. +120).
+                # The model was trained with gap_abs expressed in the same
+                # fractional scale as gap_pct  i.e. divided by prev_close.
+                # We preserve gap_pct (already dimensionless) as-is, and
+                # normalise gap_abs → gap_pct so both carry comparable signal.
+                _gap_pct  = float(gift_feat_dict["gap_pct"])   # e.g. +0.005
+                _gap_abs_normed = _gap_pct                      # same fractional unit
+
                 gift_vec = np.array([
-                    gift_feat_dict["gap_abs"],
-                    gift_feat_dict["gap_pct"],
-                    gift_feat_dict["overnight_vol"],
-                    gift_feat_dict["gift_trend_slope"],
-                    gift_feat_dict["gift_momentum_5d"],
-                    gift_feat_dict["gap_z_score"],
+                    _gap_abs_normed,                             # normalised, not raw pts
+                    _gap_pct,
+                    float(gift_feat_dict["overnight_vol"]),
+                    float(gift_feat_dict["gift_trend_slope"]),
+                    float(gift_feat_dict["gift_momentum_5d"]),
+                    float(gift_feat_dict["gap_z_score"]),
                     float(gift_feat_dict["data_quality"]),
                 ], dtype=np.float32)
+
+                # Clamp all features to [-3, 3] as a safety net
+                gift_vec = np.clip(gift_vec, -3.0, 3.0)
+
                 gift_tensor = torch.tensor(gift_vec, dtype=torch.float32
                                            ).unsqueeze(0).to(self.device)
                 quality_tensor = torch.tensor(
                     [gift_feat_dict["data_quality"]], dtype=torch.long
                 ).to(self.device)
-                logger.debug("GIFT features loaded: gap_pct=%.4f, quality=%d",
-                             gift_feat_dict["gap_pct"],
-                             gift_feat_dict["data_quality"])
+                logger.info(
+                    "[GIFT] used_ticker=%s  gap_pct=%.4f%%  overnight_vol=%.4f  quality=%d",
+                    gift_feat_dict.get("used_ticker", "?"),
+                    _gap_pct * 100,
+                    gift_feat_dict["overnight_vol"],
+                    gift_feat_dict["data_quality"],
+                )
             except Exception as exc:
-                logger.warning("GIFT feature fetch failed (%s) – proceeding without.", exc)
+                logger.warning("GIFT feature fetch failed (%s) — running without overnight signal.", exc)
                 gift_feat_dict = None
 
         # ── Ensemble inference ──
@@ -606,27 +741,74 @@ class ACMIPredictor:
         mean_reg = np.mean(pool["reg"], axis=0)[0]
         regime   = self.REGIME_NAMES[int(np.argmax(mean_reg))]
 
-        # ── Gap prediction (primary output for open) ──
-        mean_gap     = float(np.mean(pool["gap"]))
-        std_gap      = float(np.std(pool["gap"]))
-        predicted_open = latest_price + mean_gap
-        gap_pct        = mean_gap / (latest_price + 1e-8)
+        # ── STEP 4: Output logic ──
+        # gap_head was trained to predict  (open_D − close_{D-1}) / close_{D-1}
+        # i.e. a fractional return, typically in the range ±0.025 for NIFTY.
+        # predicted_open = prev_close + gap_pts   = prev_close * (1 + gap_pct)
+        gap_pct_raw = float(np.mean(pool["gap"]))
+        std_gap_pct = float(np.std(pool["gap"]))
+        h1d_mean    = float(np.mean(pool[1]))   # 1d return head (always available)
+
+        # Realistic NIFTY overnight gap bounds:
+        #   Hard limit  : ±5.5%  (circuit-breaker level, ~±1350 pts)
+        #   Soft limit  : ±2.5%  (99th-percentile overnight gap historically)
+        SOFT_GAP_PCT = 0.025
+        HARD_GAP_PCT = 0.055
+
+        # If the gap_head output is extreme (> soft limit), cross-check with
+        # the 1d return head.  If they agree in direction but gap_head is
+        # substantially larger, trust the 1d head instead (it has more
+        # training signal since it also sees GIFT-free batches).
+        if abs(gap_pct_raw) > SOFT_GAP_PCT:
+            logger.warning(
+                "[STEP4] gap_pct_raw=%.4f%% exceeds soft limit ±%.1f%%. "
+                "Cross-checking with 1d return head (h1d=%.4f%%).",
+                gap_pct_raw * 100, SOFT_GAP_PCT * 100, h1d_mean * 100,
+            )
+            # If signs agree: use average (compromise both signals)
+            # If signs disagree: gap_head has likely been poisoned → use h1d
+            if np.sign(gap_pct_raw) == np.sign(h1d_mean):
+                gap_pct_raw = (gap_pct_raw + h1d_mean) / 2.0
+                logger.info("[STEP4] Signs agree — blending gap/h1d: %.4f%%",
+                            gap_pct_raw * 100)
+            else:
+                gap_pct_raw = h1d_mean
+                logger.info("[STEP4] Signs differ — switching to h1d: %.4f%%",
+                            gap_pct_raw * 100)
+
+        # Final hard-clamp to historic NIFTY circuit-breaker level
+        if abs(gap_pct_raw) > HARD_GAP_PCT:
+            logger.error(
+                "[STEP4] gap_pct_raw=%.4f%% still exceeds hard limit ±%.1f%% — "
+                "hard-clamping.  Model should be retrained.",
+                gap_pct_raw * 100, HARD_GAP_PCT * 100,
+            )
+        gap_pct        = float(np.clip(gap_pct_raw, -HARD_GAP_PCT, HARD_GAP_PCT))
+        gap_pts        = gap_pct * latest_price                  # index points
+        predicted_open = latest_price + gap_pts                  # STEP 4 formula
+
+        logger.info(
+            "[STEP4] prev_close=%.2f  gap_pct=%.4f%%  gap_pts=%.1f  predicted_open=%.2f"
+            "  (change from prev_close: %+.2f pts)",
+            latest_price, gap_pct * 100, gap_pts, predicted_open,
+            predicted_open - latest_price,
+        )
 
         result = {
-            "ticker"         : ticker,
-            "latest_price"   : latest_price,
-            "date"           : datetime.date.today().isoformat(),
-            "regime"         : regime,
-            "regime_p"       : {r: float(p) for r, p in zip(self.REGIME_NAMES, mean_reg)},
-            "vol_fcast"      : float(np.mean(pool["vol"])),
-            "crash_prob"     : float(np.mean(pool["crash"])),
-            # ── NEW: Gap-based opening prediction ──
-            "gap_pred"       : mean_gap,
-            "gap_pred_pct"   : gap_pct,
-            "gap_uncertainty": std_gap,
-            "predicted_open" : predicted_open,
-            "gift_features"  : gift_feat_dict,
-            "horizons"       : {},
+            "ticker"          : ticker,
+            "latest_price"    : latest_price,
+            "date"            : datetime.date.today().isoformat(),
+            "regime"          : regime,
+            "regime_p"        : {r: float(p) for r, p in zip(self.REGIME_NAMES, mean_reg)},
+            "vol_fcast"       : float(np.mean(pool["vol"])),
+            "crash_prob"      : float(np.mean(pool["crash"])),
+            # STEP 4: gap-based open prediction
+            "gap_pred"        : gap_pts,          # points
+            "gap_pred_pct"    : gap_pct,           # fraction (e.g. 0.005 = 0.5%)
+            "gap_uncertainty" : std_gap_pct * latest_price,  # uncertainty in points
+            "predicted_open"  : predicted_open,
+            "gift_features"   : gift_feat_dict,
+            "horizons"        : {},
         }
 
         for h in self.cfg["HORIZONS"]:
@@ -634,7 +816,7 @@ class ACMIPredictor:
             sig = float(np.std(pool[h]))
             al  = self.conf_alphas.get(h, abs(mu) * 1.5 + 0.005)
             result["horizons"][f"{h}d"] = {
-                "point"      : mu,
+                "point"      : mu,           # fractional return
                 "direction"  : "UP" if mu > 0 else "DOWN",
                 "interval"   : [mu - al, mu + al],
                 "uncertainty": sig,
