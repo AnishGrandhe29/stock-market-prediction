@@ -87,7 +87,7 @@ def _fetch_daily(ticker: str, period: str = "2y") -> pd.DataFrame:
     """
     try:
         df = yf.download(ticker, period=period, auto_adjust=True,
-                         progress=False, silence_errors=True)
+                         progress=False)
         if isinstance(df.columns, pd.MultiIndex):
             try:
                 df = df.xs(ticker, axis=1, level=1)
@@ -109,7 +109,7 @@ def _fetch_intraday(ticker: str, interval: str = "5m", period: str = "60d") -> p
     """
     try:
         df = yf.download(ticker, interval=interval, period=period,
-                         auto_adjust=True, progress=False, silence_errors=True)
+                         auto_adjust=True, progress=False)
         if isinstance(df.columns, pd.MultiIndex):
             try:
                 df = df.xs(ticker, axis=1, level=1)
@@ -334,8 +334,29 @@ def build_gift_features(
             logger.debug("No GIFT data for %s — skipping.", trade_date.date())
             continue
 
-        gap_abs = gift_last - prev_close
-        gap_pct = gap_abs / (prev_close + 1e-8)
+        # Calculate proxy previous close for scaling
+        proxy_prev_close = gift_last
+        if not gift_daily.empty:
+            gift_idx = pd.to_datetime(gift_daily.index)
+            prev_day_mask = gift_idx.date < trade_date.date()
+            prev_gift_daily = gift_daily[prev_day_mask]
+            if data_quality == 1:
+                # Intraday: gift_last is pre-open. proxy_prev_close is T-1 close.
+                if not prev_gift_daily.empty:
+                    proxy_prev_close = float(prev_gift_daily["close"].iloc[-1])
+            else:
+                # Daily fallback: gift_last is T-1 close. proxy_prev_close is T-2 close.
+                if len(prev_gift_daily) >= 2:
+                    proxy_prev_close = float(prev_gift_daily["close"].iloc[-2])
+
+        # proxy overnight % return (dimensionless)
+        proxy_overnight_pct = (gift_last / (proxy_prev_close + 1e-8)) - 1.0
+        # Clamp to ±5% to prevent outliers
+        proxy_overnight_pct = float(np.clip(proxy_overnight_pct, -0.05, 0.05))
+        
+        gap_pct = proxy_overnight_pct
+        # Convert to NIFTY-equivalent index points
+        gap_abs = gap_pct * prev_close
 
         # Trend slope over last SLOPE_LOOKBACK intraday candles
         gift_trend_slope = np.nan

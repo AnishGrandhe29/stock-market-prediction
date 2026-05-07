@@ -1,102 +1,56 @@
-# NIFTY 50 Index Prediction System
+# 🚀 NIFTY AI: Pre-Market Intelligence System
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-005571?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=for-the-badge&logo=PyTorch&logoColor=white)](https://pytorch.org/)
-
-A production-ready multimodal deep learning platform for predicting NIFTY 50 Index movements. This project leverages technical indicators, news sentiment, and historical price action to generate highly transparent predictions using Explainable AI (XAI).
-
-## Features
-
-- 📊 **Real-Time Financial Dashboard**: View live NIFTY 50 charts and metrics.
-- 🤖 **Multimodal Deep Learning Model**: Uses PyTorch to combine tabular data with sequence modeling.
-- 🔍 **Explainable AI (XAI)**: Understand the *why* behind predictions through feature importance (SHAP values) and modality weights.
-- 👤 **User Management System**: Track your own Watchlist, secure User Notes, and define custom Alerts.
-- 🔐 **Secure Authentication**: Supports JWT-based email authentication and Google OAuth.
+**Predicting the future of the Indian Stock Market with Multimodal Deep Learning.**
 
 ---
 
-## Target Architecture
+## 🌟 The "Big Idea"
+Have you ever wondered why the Indian stock market (NIFTY 50) suddenly jumps up or crashes down exactly at 9:15 AM when it opens? 
 
-The application is structured into decoupled frontend and backend services suitable for microservices deployment:
-
-```mermaid
-graph TD;
-    Client[Next.js Frontend] -->|REST / WebSocket| API[FastAPI Backend]
-    API -->|Reads/Writes| DB[(PostgreSQL)]
-    API -->|Session/Cache| Redis[(Redis)]
-    API -->|Inference| Model[PyTorch Prediction Engine]
-    Model -->|XAI Insights| SHAP[Feature Importance]
-```
-
-## Quick Start
-
-### 1. Prerequisites
-
-Ensure you have the following installed:
-- Python 3.11+
-- Node.js 18+
-- PostgreSQL 15+
-- Redis (Optional but recommended for session cache)
-
-### 2. Backend Setup
-```bash
-# Clone the repository
-git clone <your-repo-url>
-cd stock-market-prediction/backend
-
-# Install dependencies
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# Duplicate environment file
-cp .env.example .env
-# Edit the .env with your local credentials
-```
-
-### 3. Frontend Setup
-```bash
-cd ../frontend
-
-# Install dependencies
-npm install
-
-# Setup environment config (if applicable)
-# .env.local -> NEXT_PUBLIC_API_URL=http://localhost:8000
-```
-
-### 4. Running the Application
-
-You can start both services using the provided bat script (Windows):
-```bash
-run_all.bat
-```
-
-Or manually:
-- Backend: `uvicorn app.main:app --reload`
-- Frontend: `npm run dev`
+This project is a **professional-grade AI dashboard** designed to answer that question. It acts as a "Pre-Market Intelligence" tool that analyzes global signals, news, and complex mathematical patterns to predict exactly how the market will open and move during the day.
 
 ---
 
-## Directory Structure
-```
-├── backend/            # FastAPI application logic
-│   ├── app/            # System Core, APIs, DB Models, Schemas
-│   └── tests/          # Unit tests
-├── frontend/           # Next.js UI
-│   ├── src/app/        # App router and page views
-│   ├── src/components/ # Reusable UI components
-│   └── src/lib/        # API client layer
-├── training/           # Research Jupyter Notebooks for model training
-├── models/             # Exported PyTorch (.pt) weights and scalers
-└── docs/               # System architecture documentation
-```
+## 🧠 How it Works (In Simple Terms)
+Imagine you have four different experts in a room, and they all need to agree on a stock market prediction:
 
-## Production Considerations
-When moving this system to production, consider the following:
-- **Environment Configuration**: Never use the default fallback secrets located in `app/config.py`. Expose them purely via your CI/CD runner or Docker secrets.
-- **Background Tasks**: Replace FastAPI Background Tasks with Celery/Redis for intensive model re-training tasks.
+1.  **The Historian (Temporal AI)**: Looks at the last 60 days of price charts to find repeating patterns.
+2.  **The Mathematician (Technical AI)**: Calculates complex formulas (RSI, MACD, etc.) to see if the market is "overheated" or "undersold."
+3.  **The Networker (Graph AI)**: Understands how big companies like Reliance or HDFC Bank affect each other.
+4.  **The Night Watchman (GIFT NIFTY AI)**: This is the most important part. It watches the **GIFT NIFTY** (an international version of Nifty) which trades while India sleeps. If GIFT NIFTY goes up at 4 AM, our AI knows the Indian market will likely open higher at 9:15 AM.
 
-## License
-MIT License.
+Our **Adaptive AI (ACMI++)** acts as the moderator, listening to all four experts and deciding who is the most trustworthy at any given moment.
+
+---
+
+## ✨ Key Features
+*   **🔮 The Opening Signal**: Shows you the "predicted gap"—exactly how many points the market is likely to gain or lose before it even opens.
+*   **📊 Live Professional Charts**: A fully interactive TradingView terminal with drawing tools, indicators, and real-time prices.
+*   **🛡️ Confidence Gauge**: The AI tells you how sure it is (e.g., "92% Confidence"). If confidence is low, it warns you to stay cautious.
+*   **🔍 Explainable AI (XAI)**: We don't just give you a number. The "XAI Insights" page explains the **"Why"** behind every prediction.
+*   **📰 News Sentiment**: Automatically scans headlines from Google News and Moneycontrol to see if the world is feeling "Fearful" or "Greedy."
+
+---
+
+## 🛠️ The Tech Stack
+*   **Frontend**: Next.js (A fast, modern web dashboard).
+*   **Backend**: FastAPI (A high-speed engine that handles data and calculations).
+*   **AI Engine**: PyTorch (The same technology used by companies like Meta and Tesla).
+*   **Data Sources**: Real-time data from NSE India, Yahoo Finance, and Global RSS Feeds.
+
+---
+
+## 🚦 Quick Start
+1.  **Setup the Engine**: Go to the `/backend` folder, install requirements, and run the FastAPI server.
+2.  **Setup the Dashboard**: Go to the `/frontend` folder and run `npm run dev`.
+3.  **Load the Data**: Run the `populate_real_data.py` script in the backend to seed the system with 10 years of market history.
+4.  **View it**: Open `http://localhost:3000` in your browser.
+
+---
+
+## 📄 License
+This project was created for academic and research purposes in the field of Financial Engineering and Artificial Intelligence.
+
+---
+
+**Disclaimer**: *This is an AI-powered research project. Stock market trading involves significant risk. Always consult a financial advisor before making investment decisions.*

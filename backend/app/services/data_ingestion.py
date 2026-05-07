@@ -204,6 +204,15 @@ async def fetch_from_yahoo(symbol: str, days: int = 365) -> Optional[pd.DataFram
                 )
                 
                 if not df.empty:
+                    # Fix for yfinance MultiIndex columns for single ticker
+                    if isinstance(df.columns, pd.MultiIndex):
+                        try:
+                            # Try to select the symbol level if it exists
+                            df = df.xs(symbol, axis=1, level=1)
+                        except KeyError:
+                            # Or just drop the second level
+                            df = df.droplevel(1, axis=1)
+                    
                     record_success("yahoo")
                     print(f"✅ Yahoo: Fetched {len(df)} days for {symbol}")
                     return df
@@ -359,13 +368,9 @@ async def fetch_stock_data(
     # Multi-source fetching strategy
     df = None
     
-    # Try NSE first (for NIFTY index)
-    if symbol == "^NSEI":
-        df = await fetch_from_nse(symbol, days)
-    
-    # Fallback to Yahoo Finance
-    if df is None or df.empty:
-        df = await fetch_from_yahoo(symbol, days)
+    # Skip NSE as it frequently hangs and times out
+    # Try Yahoo Finance directly
+    df = await fetch_from_yahoo(symbol, days)
     
     # If still no data, return empty
     if df is None or df.empty:
@@ -511,7 +516,32 @@ async def get_realtime_price(symbol: str) -> dict:
                     day_high = getattr(fast_info, 'day_high', current_price)
                     day_low = getattr(fast_info, 'day_low', current_price)
                     day_open = getattr(fast_info, 'open', current_price)
-                    volume = getattr(fast_info, 'last_volume', 0)
+                    volume = getattr(fast_info, 'last_volume', 0) or 0
+
+                    # fast_info.last_volume returns 0 for index symbols (^NSEI).
+                    # Fall back to a 1-day bar download which has the actual Volume column.
+                    if volume == 0:
+                        try:
+                            today_bar = await loop.run_in_executor(
+                                None,
+                                lambda: yf.download(
+                                    symbol, period="5d", interval="1d",
+                                    progress=False, auto_adjust=True
+                                )
+                            )
+                            if not today_bar.empty:
+                                if isinstance(today_bar.columns, pd.MultiIndex):
+                                    try:
+                                        today_bar = today_bar.xs(symbol, axis=1, level=1)
+                                    except KeyError:
+                                        today_bar = today_bar.droplevel(1, axis=1)
+                                today_bar.columns = [c.lower() for c in today_bar.columns]
+                                if 'volume' in today_bar.columns:
+                                    vol_val = today_bar['volume'].iloc[-1]
+                                    if pd.notna(vol_val):
+                                        volume = int(vol_val)
+                        except Exception as vol_err:
+                            print(f"[WARN] Volume fallback failed for {symbol}: {vol_err}")
 
                     price_data = {
                         "symbol": symbol,

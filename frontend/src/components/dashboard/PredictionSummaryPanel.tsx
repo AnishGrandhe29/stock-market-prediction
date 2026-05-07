@@ -90,16 +90,33 @@ export function PredictionSummaryPanel({ prediction, priceData, isLoading }: Pre
     }
 
     const targetDateInfo = getPredictionTargetDate();
-    const prevClose = prediction.input_features?.prev_close as number | undefined
+    // prevClose: use what the model ACTUALLY used during inference.
+    // This guarantees GAP calculations match the model's internal computation.
+    const modelPrevClose = prediction.input_features?.prev_close as number | undefined;
+    const prevClose = modelPrevClose
         ?? priceData?.previous_close
         ?? priceData?.price;
 
     const predictedOpen = prediction.predicted_open ?? 0;
-    const gapPts = prevClose ? predictedOpen - prevClose : null;
-    const gapPct = prediction.predicted_change_pct ?? (
-        gapPts != null && prevClose ? (gapPts / prevClose) * 100 : null
-    );
-    const isUp = (gapPct ?? 0) >= 0;
+
+    // Detect staleness: if live price diverged >1% from the model's reference price,
+    // the prediction was generated against an older close.
+    const livePrice = priceData?.price;
+    const isStale = (modelPrevClose && livePrice)
+        ? Math.abs(livePrice - modelPrevClose) / modelPrevClose > 0.01
+        : false;
+
+    // Use predicted_change_pct (gap head output) as single source of truth for the
+    // gap percentage so GAP(pts) and GAP(%) always share the same sign.
+    const gapPct = prediction.predicted_change_pct ?? null;
+    const gapPts = (gapPct != null && prevClose)
+        ? (gapPct / 100) * prevClose
+        : prevClose ? predictedOpen - prevClose : null;
+    const isUp = (gapPct ?? (gapPts != null && prevClose ? (gapPts / prevClose) * 100 : 0)) >= 0;
+
+    // Gap of predicted open vs CURRENT live price (real-time alignment indicator)
+    const vsLivePts = (livePrice && predictedOpen) ? predictedOpen - livePrice : null;
+    const vsLivePct = (vsLivePts != null && livePrice) ? (vsLivePts / livePrice) * 100 : null;
 
     const { percentage: confPct, level: confLevel } = normalizeConfidence(
         prediction.confidence_score ?? prediction.direction_probability,
@@ -121,6 +138,21 @@ export function PredictionSummaryPanel({ prediction, priceData, isLoading }: Pre
                         AI Prediction
                     </span>
                     <span className="badge badge-indigo">ACMI++</span>
+                    {isStale && (
+                        <span
+                            className="badge"
+                            style={{
+                                background: 'rgba(245,158,11,0.12)',
+                                color: 'var(--color-amber)',
+                                border: '1px solid rgba(245,158,11,0.25)',
+                                fontSize: '0.62rem',
+                            }}
+                            title="Prediction generated against an older price. Regenerate for fresh prediction."
+                        >
+                            <AlertTriangle className="w-2.5 h-2.5 inline mr-0.5" />
+                            Stale
+                        </span>
+                    )}
                 </div>
                 <InfoTooltip
                     title="ACMI++ Prediction"
@@ -192,6 +224,30 @@ export function PredictionSummaryPanel({ prediction, priceData, isLoading }: Pre
                     </p>
                 </div>
             </div>
+
+            {/* ── Predicted vs Live Price (real-time alignment) */}
+            {vsLivePts !== null && (
+                <div
+                    className="flex items-center justify-between px-3 py-2 rounded-lg text-xs"
+                    style={{
+                        background: 'var(--surface-high)',
+                        border: '1px solid var(--border-ghost)',
+                    }}
+                >
+                    <span style={{ color: 'var(--text-muted)' }}>Pred. vs Live Now</span>
+                    <span
+                        className="font-bold tabular-nums"
+                        style={{ color: (vsLivePts ?? 0) >= 0 ? 'var(--color-emerald)' : 'var(--color-rose)' }}
+                    >
+                        {(vsLivePts ?? 0) >= 0 ? '+' : ''}{vsLivePts!.toFixed(1)} pts
+                        {vsLivePct != null && (
+                            <span className="ml-1 opacity-70">
+                                ({vsLivePct >= 0 ? '+' : ''}{vsLivePct.toFixed(2)}%)
+                            </span>
+                        )}
+                    </span>
+                </div>
+            )}
 
             {/* ── Direction + Signal */}
             <div className="flex items-center gap-3">

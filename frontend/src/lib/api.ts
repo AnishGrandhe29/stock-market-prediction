@@ -70,6 +70,8 @@ export const stocksAPI = {
     getSentiment: (symbol: string = '^NSEI', days: number = 30) =>
         api.get(`/stocks/sentiment/${symbol}?days=${days}`),
     getMarketStatus: () => api.get('/stocks/market-status'),
+    /** Fetch live GIFT NIFTY proxy signal (independent of prediction pipeline) */
+    getGiftNifty: () => api.get('/stocks/gift-nifty'),
 };
 
 export const predictionsAPI = {

@@ -43,7 +43,14 @@ async def get_realtime_stock_price(symbol: str = NIFTY50_SYMBOL):
         data = await get_realtime_price(symbol)
         return data
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch price: {str(e)}")
+        # Return a structured unavailable response rather than 500
+        print(f"[WARN] /stocks/realtime: {symbol} failed: {e}")
+        return {
+            "symbol": symbol,
+            "price": None,
+            "status": "unavailable",
+            "error": str(e),
+        }
 
 
 @router.get("/history/{symbol}", response_model=List[StockPriceResponse])
@@ -67,14 +74,16 @@ async def get_stock_history(
     )
     
     prices = result.scalars().all()
-    
-    # If no data in DB, fetch from source
+
+    # If no data in DB, try a live fetch (best-effort: returns empty list on failure)
     if not prices:
         try:
-            prices = await fetch_stock_data(symbol, days, db)
+            prices = await fetch_stock_data(symbol, days, db, force_refresh=True)
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to fetch data: {str(e)}")
-    
+            # Return empty list — frontend handles no-data state gracefully
+            print(f"[WARN] /stocks/history: fetch_stock_data failed for {symbol}: {e}")
+            return []
+
     return prices
 
 
@@ -139,18 +148,21 @@ async def refresh_stock_data(
 
 @router.get("/market-status")
 async def get_market_status():
-    """Get current market status (open/closed)."""
-    now = datetime.now()
-    
-    # Indian market hours: 9:15 AM - 3:30 PM IST, Mon-Fri
-    ist_now = now  # Assuming server is in IST
-    
-    is_weekday = ist_now.weekday() < 5
-    market_open = ist_now.replace(hour=9, minute=15, second=0, microsecond=0)
+    """Get current market status (open/closed) in IST."""
+    try:
+        import pytz
+        from datetime import timezone as _tz
+        IST = pytz.timezone("Asia/Kolkata")
+        ist_now = datetime.now(_tz.utc).astimezone(IST)
+    except ImportError:
+        # pytz not installed — fall back to server clock (assume IST server)
+        ist_now = datetime.now()
+
+    is_weekday = ist_now.weekday() < 5  # Mon=0 ... Fri=4
+    market_open  = ist_now.replace(hour=9,  minute=15, second=0, microsecond=0)
     market_close = ist_now.replace(hour=15, minute=30, second=0, microsecond=0)
-    
     is_open = is_weekday and market_open <= ist_now <= market_close
-    
+
     return {
         "is_open": is_open,
         "current_time": ist_now.isoformat(),
@@ -158,3 +170,46 @@ async def get_market_status():
         "market_close": "15:30 IST",
         "next_open": None if is_open else "Next trading day 09:15 IST",
     }
+
+
+@router.get("/gift-nifty")
+async def get_gift_nifty_live():
+    """
+    Return live GIFT NIFTY overnight gap features.
+    Fetches the latest ES=F / NQ=F proxy data and converts to NIFTY-equivalent units.
+    Can be polled by the frontend independently of the prediction pipeline.
+    """
+    import asyncio
+    from app.services.data_ingestion import get_realtime_price
+    from app.services.gift_nifty_pipeline import get_latest_gift_features
+
+    try:
+        nifty_data = await get_realtime_price(NIFTY50_SYMBOL)
+        prev_close = float(
+            nifty_data.get("previous_close")
+            or nifty_data.get("price")
+            or 24000.0
+        )
+
+        loop = asyncio.get_event_loop()
+        features = await loop.run_in_executor(
+            None,
+            lambda: get_latest_gift_features(prev_close)
+        )
+
+        return {
+            "gap_abs":          round(features.get("gap_abs", 0.0), 2),
+            "gap_pct":          round(features.get("gap_pct", 0.0), 6),
+            "gap_pct_display":  round(features.get("gap_pct", 0.0) * 100, 3),
+            "overnight_vol":    round(features.get("overnight_vol", 0.0), 6),
+            "gift_trend_slope": round(features.get("gift_trend_slope", 0.0), 6),
+            "gift_momentum_5d": round(features.get("gift_momentum_5d", 0.0), 6),
+            "data_quality":     features.get("data_quality", -1),
+            "used_ticker":      features.get("used_ticker", "none"),
+            "proxy_last":       features.get("proxy_last", 0.0),
+            "proxy_prev_close": features.get("proxy_prev_close", 0.0),
+            "prev_close_nifty": features.get("prev_close", prev_close),
+            "source": "live" if features.get("data_quality", -1) >= 0 else "unavailable",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"GIFT NIFTY fetch failed: {str(e)}")

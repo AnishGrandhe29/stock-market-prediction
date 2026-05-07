@@ -1,154 +1,50 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { createChart, ColorType, IChartApi } from 'lightweight-charts';
-import { stocksAPI } from '@/lib/api';
+import { useEffect, useRef, memo } from 'react';
 
-// Calculate Simple Moving Average
-function calculateSMA(data: number[], period: number): (number | null)[] {
-    const sma: (number | null)[] = [];
-    for (let i = 0; i < data.length; i++) {
-        if (i < period - 1) {
-            sma.push(null);
-        } else {
-            const sum = data.slice(i - period + 1, i + 1).reduce((a, b) => a + b, 0);
-            sma.push(sum / period);
-        }
-    }
-    return sma;
-}
-
-export function PriceChart() {
-    const chartContainerRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<IChartApi | null>(null);
-
-    // Fetch 150 days to properly calculate 100-day MA
-    const { data: historyData } = useQuery({
-        queryKey: ['price-history-extended'],
-        queryFn: () => stocksAPI.getHistory('^NSEI', 150),
-    });
+function TradingViewWidget() {
+    const container = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (!chartContainerRef.current) return;
-
-        // Create chart
-        const chart = createChart(chartContainerRef.current, {
-            layout: {
-                background: { type: ColorType.Solid, color: 'transparent' },
-                textColor: '#9ca3af',
-            },
-            grid: {
-                vertLines: { color: 'rgba(156, 163, 175, 0.1)' },
-                horzLines: { color: 'rgba(156, 163, 175, 0.1)' },
-            },
-            width: chartContainerRef.current.clientWidth,
-            height: 350,
-            rightPriceScale: {
-                borderVisible: false,
-            },
-            timeScale: {
-                borderVisible: false,
-                timeVisible: true,
-            },
-            crosshair: {
-                vertLine: {
-                    labelBackgroundColor: '#6366f1',
-                },
-                horzLine: {
-                    labelBackgroundColor: '#6366f1',
-                },
-            },
-        });
-
-        chartRef.current = chart;
-
-        // Add candlestick series
-        const candlestickSeries = chart.addCandlestickSeries({
-            upColor: '#10b981',
-            downColor: '#ef4444',
-            borderDownColor: '#ef4444',
-            borderUpColor: '#10b981',
-            wickDownColor: '#ef4444',
-            wickUpColor: '#10b981',
-        });
-
-        // Add 30-day MA line series (Orange)
-        const ma30Series = chart.addLineSeries({
-            color: '#f59e0b',
-            lineWidth: 2,
-            title: 'MA 30',
-        });
-
-
-        // Add volume series
-        const volumeSeries = chart.addHistogramSeries({
-            color: '#6366f1',
-            priceFormat: {
-                type: 'volume',
-            },
-            priceScaleId: '',
-        });
-
-        volumeSeries.priceScale().applyOptions({
-            scaleMargins: {
-                top: 0.9,
-                bottom: 0,
-            },
-        });
-
-        // Set data if available
-        if (historyData?.data) {
-            const prices = [...historyData.data].reverse();
-            const closePrices = prices.map((p: any) => p.close);
-
-            // Calculate moving average
-            const ma30Values = calculateSMA(closePrices, 30);
-
-            const candleData = prices.map((p: any) => ({
-                time: p.date,
-                open: p.open,
-                high: p.high,
-                low: p.low,
-                close: p.close,
-            }));
-
-            const volumeData = prices.map((p: any) => ({
-                time: p.date,
-                value: p.volume || 0,
-                color: p.close >= p.open ? 'rgba(16, 185, 129, 0.5)' : 'rgba(239, 68, 68, 0.5)',
-            }));
-
-            // MA 30 data (filter out nulls)
-            const ma30Data = prices
-                .map((p: any, i: number) => ({
-                    time: p.date,
-                    value: ma30Values[i],
-                }))
-                .filter((d: any) => d.value !== null);
-
-            candlestickSeries.setData(candleData);
-            volumeSeries.setData(volumeData);
-            ma30Series.setData(ma30Data);
-            chart.timeScale().fitContent();
+        if (container.current && container.current.children.length > 1) {
+            return;
         }
 
-        // Handle resize
-        const handleResize = () => {
-            if (chartContainerRef.current) {
-                chart.applyOptions({ width: chartContainerRef.current.clientWidth });
-            }
-        };
-
-        window.addEventListener('resize', handleResize);
-
-        return () => {
-            window.removeEventListener('resize', handleResize);
-            chart.remove();
-        };
-    }, [historyData]);
+        const script = document.createElement("script");
+        script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+        script.type = "text/javascript";
+        script.async = true;
+        script.innerHTML = `
+        {
+            "width": "100%",
+            "height": "600",
+            "symbol": "NSE:NIFTY",
+            "interval": "5",
+            "timezone": "Asia/Kolkata",
+            "theme": "dark",
+            "style": "1",
+            "locale": "en",
+            "enable_publishing": false,
+            "backgroundColor": "rgba(15, 23, 42, 1)",
+            "gridColor": "rgba(255, 255, 255, 0.06)",
+            "hide_top_toolbar": false,
+            "hide_legend": false,
+            "save_image": false,
+            "container_id": "tradingview_widget",
+            "support_host": "https://www.tradingview.com"
+        }`;
+        
+        if (container.current) {
+            container.current.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
+            container.current.appendChild(script);
+        }
+    }, []);
 
     return (
-        <div ref={chartContainerRef} className="chart-container" />
+        <div className="tradingview-widget-container" ref={container} style={{ height: "600px", width: "100%" }}>
+        </div>
     );
 }
+
+export const PriceChart = memo(TradingViewWidget);
+

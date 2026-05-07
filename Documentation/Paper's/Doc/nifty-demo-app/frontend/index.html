@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nifty 50 Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Source+Sans+3:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo-badge">
+            <span class="logo-mark">N</span>
+          </div>
+          <div>
+            <div class="brand-title">Nifty 50 Dashboard</div>
+            <div class="brand-subtitle">India Equity Overview</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div class="welcome">Welcome, John!</div>
+          <button class="btn btn-ghost">Logout</button>
+        </div>
+      </header>
+
+      <main class="grid">
+        <section class="card price-card">
+          <div class="price-row">
+            <div class="price" id="price">14,923.75</div>
+            <div class="change" id="change">? +75.65 (+0.51%)</div>
+          </div>
+          <div class="divider"></div>
+          <div class="metrics">
+            <div class="metric">
+              <span class="label">Open</span>
+              <span class="value" id="open">14,850.20</span>
+            </div>
+            <div class="metric">
+              <span class="label">High</span>
+              <span class="value" id="high">14,950.80</span>
+            </div>
+            <div class="metric">
+              <span class="label">Low</span>
+              <span class="value" id="low">14,820.15</span>
+            </div>
+            <div class="metric">
+              <span class="label">Prev. Close</span>
+              <span class="value" id="prev">14,848.10</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Nifty 50 Index</div>
+              <div class="chart-sub" id="timestamp">Last updated: 10:04</div>
+            </div>
+            <div class="timeframes">
+              <button class="chip">1D</button>
+              <button class="chip">1W</button>
+              <button class="chip">1M</button>
+              <button class="chip active">5m</button>
+              <button class="chip">15m</button>
+              <button class="chip">1H</button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <svg viewBox="0 0 900 360" class="candlestick">
+              <defs>
+                <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stop-color="#ffffff" />
+                  <stop offset="100%" stop-color="#f2f4f8" />
+                </linearGradient>
+              </defs>
+              <rect x="0" y="0" width="900" height="360" fill="url(#bg)" />
+              <g stroke="#e3e7ef" stroke-width="1">
+                <line x1="0" y1="60" x2="900" y2="60" />
+                <line x1="0" y1="120" x2="900" y2="120" />
+                <line x1="0" y1="180" x2="900" y2="180" />
+                <line x1="0" y1="240" x2="900" y2="240" />
+                <line x1="0" y1="300" x2="900" y2="300" />
+              </g>
+              <g stroke="#2f6fb2" stroke-width="2" opacity="0.7">
+                <path d="M0 230 C 70 210, 120 260, 190 240 S 320 190, 390 210 S 530 150, 620 170 S 760 120, 900 140" fill="none" />
+              </g>
+              <g stroke="#d6b949" stroke-width="2" opacity="0.7">
+                <path d="M0 260 C 90 250, 160 280, 240 270 S 400 240, 520 250 S 680 230, 900 220" fill="none" />
+              </g>
+              <g class="candles">
+                <rect x="40" y="210" width="10" height="60" />
+                <rect x="70" y="190" width="10" height="80" />
+                <rect x="100" y="220" width="10" height="40" />
+                <rect x="130" y="170" width="10" height="90" />
+                <rect x="160" y="200" width="10" height="60" />
+                <rect x="190" y="230" width="10" height="50" />
+                <rect x="220" y="210" width="10" height="70" />
+                <rect x="250" y="190" width="10" height="80" />
+                <rect x="280" y="180" width="10" height="90" />
+                <rect x="310" y="210" width="10" height="70" />
+                <rect x="340" y="160" width="10" height="120" />
+                <rect x="370" y="150" width="10" height="110" />
+                <rect x="400" y="190" width="10" height="90" />
+                <rect x="430" y="170" width="10" height="100" />
+                <rect x="460" y="140" width="10" height="120" />
+                <rect x="490" y="130" width="10" height="110" />
+                <rect x="520" y="150" width="10" height="100" />
+                <rect x="550" y="170" width="10" height="90" />
+                <rect x="580" y="160" width="10" height="90" />
+                <rect x="610" y="140" width="10" height="100" />
+                <rect x="640" y="130" width="10" height="90" />
+                <rect x="670" y="150" width="10" height="90" />
+                <rect x="700" y="170" width="10" height="80" />
+                <rect x="730" y="140" width="10" height="90" />
+                <rect x="760" y="120" width="10" height="90" />
+                <rect x="790" y="140" width="10" height="80" />
+                <rect x="820" y="150" width="10" height="70" />
+                <rect x="850" y="130" width="10" height="90" />
+              </g>
+            </svg>
+            <div class="indicator-row">
+              <div class="indicator">
+                <div class="indicator-title">MACD 12, 26, 9</div>
+                <svg viewBox="0 0 900 120" class="indicator-chart">
+                  <rect x="0" y="0" width="900" height="120" fill="#fff" />
+                  <g stroke="#cfd6e6" stroke-width="1">
+                    <line x1="0" y1="60" x2="900" y2="60" />
+                  </g>
+                  <g class="bars">
+                    <rect x="40" y="55" width="12" height="20" />
+                    <rect x="70" y="40" width="12" height="35" />
+                    <rect x="100" y="30" width="12" height="45" />
+                    <rect x="130" y="45" width="12" height="30" />
+                    <rect x="160" y="60" width="12" height="15" />
+                    <rect x="190" y="70" width="12" height="10" />
+                    <rect x="220" y="75" width="12" height="5" />
+                    <rect x="250" y="65" width="12" height="15" />
+                    <rect x="280" y="50" width="12" height="30" />
+                    <rect x="310" y="35" width="12" height="45" />
+                    <rect x="340" y="45" width="12" height="30" />
+                    <rect x="370" y="60" width="12" height="15" />
+                    <rect x="400" y="70" width="12" height="10" />
+                    <rect x="430" y="80" width="12" height="5" />
+                    <rect x="460" y="75" width="12" height="10" />
+                    <rect x="490" y="60" width="12" height="25" />
+                    <rect x="520" y="45" width="12" height="40" />
+                    <rect x="550" y="35" width="12" height="50" />
+                    <rect x="580" y="50" width="12" height="35" />
+                    <rect x="610" y="65" width="12" height="20" />
+                    <rect x="640" y="75" width="12" height="10" />
+                    <rect x="670" y="85" width="12" height="5" />
+                    <rect x="700" y="70" width="12" height="15" />
+                    <rect x="730" y="55" width="12" height="30" />
+                    <rect x="760" y="45" width="12" height="40" />
+                    <rect x="790" y="55" width="12" height="30" />
+                    <rect x="820" y="65" width="12" height="20" />
+                    <rect x="850" y="75" width="12" height="10" />
+                  </g>
+                  <path d="M0 70 C 120 40, 240 90, 360 60 S 600 40, 720 55 S 900 60, 900 60" fill="none" stroke="#2f6fb2" stroke-width="2" />
+                  <path d="M0 80 C 120 60, 240 100, 360 70 S 600 60, 720 70 S 900 75, 900 75" fill="none" stroke="#d4a63e" stroke-width="2" />
+                </svg>
+              </div>
+              <div class="indicator">
+                <div class="indicator-title">RSI 62.8</div>
+                <svg viewBox="0 0 900 120" class="indicator-chart rsi">
+                  <rect x="0" y="0" width="900" height="120" fill="#f7f1ff" />
+                  <g stroke="#dbcff5" stroke-width="1">
+                    <line x1="0" y1="40" x2="900" y2="40" />
+                    <line x1="0" y1="80" x2="900" y2="80" />
+                  </g>
+                  <path d="M0 75 C 90 50, 180 85, 270 60 S 450 50, 540 75 S 720 65, 900 55" fill="none" stroke="#6b4fa3" stroke-width="2" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="card prediction">
+            <div class="card-title">Prediction</div>
+            <div class="gauge">
+              <svg viewBox="0 0 220 120">
+                <defs>
+                  <linearGradient id="gauge" x1="0" x2="1">
+                    <stop offset="0%" stop-color="#e35050" />
+                    <stop offset="50%" stop-color="#f4c64d" />
+                    <stop offset="100%" stop-color="#4caf5b" />
+                  </linearGradient>
+                </defs>
+                <path d="M10 110 A100 100 0 0 1 210 110" fill="none" stroke="url(#gauge)" stroke-width="18" stroke-linecap="round" />
+                <g class="ticks">
+                  <line x1="20" y1="100" x2="30" y2="92" />
+                  <line x1="60" y1="70" x2="70" y2="62" />
+                  <line x1="110" y1="60" x2="110" y2="50" />
+                  <line x1="150" y1="70" x2="140" y2="62" />
+                  <line x1="200" y1="100" x2="190" y2="92" />
+                </g>
+              </svg>
+              <div class="needle" id="needle"></div>
+              <div class="gauge-labels">
+                <span>Bearish</span>
+                <span>Bullish</span>
+              </div>
+            </div>
+            <div class="callout" id="signal">Bullish</div>
+          </section>
+
+          <section class="card news">
+            <div class="card-title">Market News</div>
+            <ul class="news-list">
+              <li>Sensex, Nifty end higher led by gains in banking & IT stocks</li>
+              <li>RBI policy expected tomorrow: What to expect</li>
+              <li>Tata Motors Q3 results: Profit jumps 36%, beats estimates</li>
+              <li>Global markets mixed as investors await US inflation data</li>
+              <li>Top stocks to watch today: Infosys, Reliance, HDFC Bank and more</li>
+            </ul>
+            <button class="btn btn-primary">View All News</button>
+          </section>
+        </aside>
+      </main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

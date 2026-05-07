@@ -139,10 +139,6 @@ export default function ChartPage() {
                         <div className="w-4 h-4 bg-primary-500/50 rounded"></div>
                         <span className="text-sm text-surface-700 dark:text-surface-300">Volume Bars</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-8 h-1 bg-amber-500 rounded"></div>
-                        <span className="text-sm text-surface-700 dark:text-surface-300">30-Day MA</span>
-                    </div>
                 </div>
             </div>
         </div>

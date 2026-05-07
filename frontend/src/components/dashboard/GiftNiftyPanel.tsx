@@ -1,7 +1,9 @@
 'use client';
 
 import { Zap, TrendingUp, TrendingDown, Clock, AlertTriangle } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { InfoTooltip } from '@/components/ui/InfoTooltip';
+import { stocksAPI } from '@/lib/api';
 import type { PredictionData } from '@/types/dashboard.types';
 
 interface GiftNiftyPanelProps {
@@ -10,15 +12,39 @@ interface GiftNiftyPanelProps {
 }
 
 export function GiftNiftyPanel({ prediction, currentNiftyClose }: GiftNiftyPanelProps) {
-    // Extract GIFT NIFTY data from prediction's input_features
-    const giftClose = prediction?.input_features?.gift_nifty_close as number | undefined;
-    const prevClose = prediction?.input_features?.prev_close as number | undefined
+    // Extract GIFT NIFTY data from prediction payload.
+    // Backend stores it at: input_features.gift_features
+    const giftFeatures = prediction?.input_features?.gift_features as Record<string, any> | undefined;
+
+    // Live fallback: poll /stocks/gift-nifty when prediction has no gift_features yet
+    const needsLiveFetch = !giftFeatures;
+    const { data: liveGiftRes } = useQuery({
+        queryKey: ['gift-nifty-live'],
+        queryFn: () => stocksAPI.getGiftNifty(),
+        enabled: needsLiveFetch,
+        refetchInterval: 5 * 60 * 1000, // 5 min
+        staleTime:       5 * 60 * 1000,
+    });
+    const liveGift = liveGiftRes?.data as Record<string, any> | undefined;
+
+    // Merge: prefer prediction payload, fall back to live endpoint
+    const resolvedFeatures = giftFeatures ?? liveGift;
+    const proxyLast   = resolvedFeatures?.proxy_last as number | undefined;
+    const usedTicker  = resolvedFeatures?.used_ticker as string | undefined;
+    const gapAbsRaw   = resolvedFeatures?.gap_abs as number | undefined;
+    const gapPctRaw   = resolvedFeatures?.gap_pct as number | undefined; // fraction
+
+    const prevClose = (prediction?.input_features?.prev_close as number | undefined)
+        ?? (resolvedFeatures?.prev_close_nifty as number | undefined)
         ?? currentNiftyClose;
 
-    const hasData = typeof giftClose === 'number' && giftClose > 0;
-    const gapPts = hasData && prevClose ? giftClose - prevClose : null;
-    const gapPct = gapPts && prevClose ? (gapPts / prevClose) * 100 : null;
+    const hasData = typeof gapAbsRaw === 'number' && typeof gapPctRaw === 'number';
+    const gapPct = hasData ? gapPctRaw! * 100 : null;    // percent for display
+    const gapPts = hasData ? gapAbsRaw! : null;           // NIFTY-equivalent points
     const isPositive = (gapPts ?? 0) >= 0;
+
+    const proxyLabel = usedTicker ? `via ${usedTicker}` : 'ES=F proxy';
+    const isLive = needsLiveFetch && !!liveGift;  // sourced from live endpoint
 
     return (
         <div
@@ -52,12 +78,15 @@ export function GiftNiftyPanel({ prediction, currentNiftyClose }: GiftNiftyPanel
                             <span
                                 className="text-xs px-2 py-0.5 rounded-full font-semibold"
                                 style={{
-                                    background: 'rgba(245,158,11,0.15)',
-                                    color: 'var(--color-amber)',
-                                    border: '1px solid rgba(245,158,11,0.25)',
+                                    background: isLive ? 'rgba(78,222,163,0.12)' : 'rgba(245,158,11,0.15)',
+                                    color: isLive ? 'var(--color-emerald)' : 'var(--color-amber)',
+                                    border: `1px solid ${isLive ? 'rgba(78,222,163,0.25)' : 'rgba(245,158,11,0.25)'}`,
                                 }}
                             >
-                                Overnight Signal
+                                {isLive
+                                    ? <><span className="pulse-green" style={{ marginRight: 4 }} />Signal Active</>
+                                    : 'Overnight Signal'
+                                }
                             </span>
                             <InfoTooltip
                                 title="GIFT NIFTY"
@@ -65,7 +94,7 @@ export function GiftNiftyPanel({ prediction, currentNiftyClose }: GiftNiftyPanel
                             />
                         </div>
                         <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                            Pre-market indicator · ACMI++ overnight modality
+                            Pre-market indicator · ACMI++ overnight modality · {proxyLabel}
                         </p>
                     </div>
                 </div>
@@ -73,15 +102,23 @@ export function GiftNiftyPanel({ prediction, currentNiftyClose }: GiftNiftyPanel
                 {/* Right: Values */}
                 {hasData ? (
                     <div className="flex items-center gap-6">
-                        {/* GIFT NIFTY value */}
+                        {/* GIFT NIFTY proxy signal value */}
                         <div className="text-right">
-                            <p className="label-upper mb-0.5">GIFT NIFTY Close</p>
+                            <p className="label-upper mb-0.5">Overnight Signal</p>
                             <p
                                 className="text-2xl font-bold tabular-nums"
                                 style={{ color: 'var(--color-amber)', letterSpacing: '-0.02em' }}
                             >
-                                {giftClose?.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                                {gapPct !== null
+                                    ? `${gapPct >= 0 ? '+' : ''}${gapPct.toFixed(3)}%`
+                                    : '—'
+                                }
                             </p>
+                            {proxyLast && (
+                                <p className="text-xs" style={{ color: 'var(--text-disabled)' }}>
+                                    {proxyLast.toLocaleString('en-US', { maximumFractionDigits: 1 })}
+                                </p>
+                            )}
                         </div>
 
                         {/* Gap vs NSE prev close */}
@@ -148,10 +185,13 @@ export function GiftNiftyPanel({ prediction, currentNiftyClose }: GiftNiftyPanel
                         <AlertTriangle className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
                         <div>
                             <p className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
-                                Awaiting GIFT NIFTY data
+                                {needsLiveFetch ? 'Fetching live GIFT NIFTY data...' : 'Awaiting GIFT NIFTY data'}
                             </p>
                             <p className="text-xs" style={{ color: 'var(--text-disabled)' }}>
-                                Available in prediction payload after market close
+                                {needsLiveFetch
+                                    ? 'Polling ES=F overnight proxy...'
+                                    : 'Available in prediction payload after market close'
+                                }
                             </p>
                         </div>
                     </div>

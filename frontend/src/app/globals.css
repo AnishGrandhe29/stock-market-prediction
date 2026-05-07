@@ -509,3 +509,11 @@ body {
 .animate-fade-up-2 { animation-delay: 0.10s; }
 .animate-fade-up-3 { animation-delay: 0.15s; }
 .animate-fade-up-4 { animation-delay: 0.20s; }
+
+/* ══════════════════════════════════════
+   SPINNER
+   ══════════════════════════════════════ */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}

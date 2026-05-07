@@ -31,19 +31,21 @@ async def fetch_nifty_from_nse(days: int = 365):
         
         print(f"📊 Fetching NIFTY 50 data from NSE for last {days} days...")
         
-        end_date = datetime.now()
-        start_date = end_date - timedelta(days=days)
+        print(f"📊 Skipping NIFTY 50 data fetch from NSE (often hangs), falling back to Yahoo Finance...")
+        return None
+        # end_date = datetime.now()
+        # start_date = end_date - timedelta(days=days)
         
-        # Fetch NIFTY 50 index history
-        df = index_history(
-            symbol="NIFTY 50",
-            start_date=start_date.strftime("%d-%m-%Y"),
-            end_date=end_date.strftime("%d-%m-%Y")
-        )
+        # # Fetch NIFTY 50 index history
+        # df = index_history(
+        #     symbol="NIFTY 50",
+        #     start_date=start_date.strftime("%d-%m-%Y"),
+        #     end_date=end_date.strftime("%d-%m-%Y")
+        # )
         
-        if df is None or df.empty:
-            print("⚠️  NSE returned empty data, will try Yahoo Finance...")
-            return None
+        # if df is None or df.empty:
+        #     print("⚠️  NSE returned empty data, will try Yahoo Finance...")
+        #     return None
         
         # Rename columns to match our schema
         df = df.rename(columns={

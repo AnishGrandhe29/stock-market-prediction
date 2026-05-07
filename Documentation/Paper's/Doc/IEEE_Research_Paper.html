@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IEEE Research Paper</title>
+    <style>
+        @page {
+            size: letter; /* IEEE uses US Letter */
+            margin: 0.75in;
+        }
+        body {
+            font-family: "Times New Roman", Times, serif;
+            font-size: 10pt;
+            line-height: 1.1;
+            margin: 0;
+            background-color: white;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .paper-title {
+            font-size: 24pt;
+            font-weight: normal;
+            margin-top: 0;
+            margin-bottom: 15px;
+            line-height: 1;
+        }
+        .authors {
+            font-size: 11pt;
+            line-height: 1.2;
+        }
+        .author-names {
+            font-weight: bold;
+        }
+        .affiliations {
+            font-style: italic;
+        }
+        .content-columns {
+            column-count: 2;
+            column-gap: 0.25in;
+            text-align: justify;
+        }
+        h1 {
+            font-size: 10pt;
+            text-align: center;
+            font-weight: normal;
+            font-variant: small-caps;
+            margin-top: 12pt;
+            margin-bottom: 6pt;
+            letter-spacing: 1px;
+        }
+        h2 {
+            font-size: 10pt;
+            font-style: italic;
+            font-weight: normal;
+            margin-top: 10pt;
+            margin-bottom: 4pt;
+        }
+        p {
+            margin: 0;
+            text-indent: 12pt;
+            margin-bottom: 0px; 
+            /* IEEE paragraphs usually have indentation and no spacing, but let's add minimal line spacing */
+        }
+        .abstract-text {
+            font-weight: bold;
+            font-style: italic;
+            font-size: 9pt;
+            margin-bottom: 4pt;
+            text-indent: 0;
+        }
+        .keywords-text {
+            font-weight: bold;
+            font-style: italic;
+            font-size: 9pt;
+            text-indent: 0;
+            margin-bottom: 10pt;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8pt;
+            margin: 10px 0;
+            caption-side: top;
+        }
+        th, td {
+            border: 1px solid black;
+            padding: 2px 4px;
+            text-align: center;
+        }
+        th {
+            font-weight: bold;
+        }
+        caption {
+            font-variant: small-caps;
+            margin-bottom: 4pt;
+            text-align: center;
+        }
+        
+        ul {
+            margin-top: 2pt;
+            margin-bottom: 2pt;
+            padding-left: 15pt;
+        }
+        li {
+            font-size: 10pt;
+        }
+        
+        .equation {
+            text-align: center;
+            font-family: "Cambria Math", serif;
+            margin: 6pt 0;
+        }
+        
+        /* Stop columns splitting weirdly */
+        h1, h2, table, figure {
+            break-inside: avoid;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="paper-title">Multimodal NIFTY-50 Market Prediction System using Deep Learning</div>
+        <div class="authors">
+            <div class="author-names">Anish Grandhe, Karthik Peetela</div>
+            <div class="affiliations">Department of Computer Science and Engineering<br>SRM Institute of Science and Technology<br>Chennai, India</div>
+        </div>
+    </div>
+
+    <div class="content-columns">
+        <div class="abstract-text">
+            Abstract—Stock market prediction remains a formidable challenge in financial analytics due to the stochastic nature of asset prices and the complex interplay of diverse influencing factors. Traditional models often struggle to integrate heterogeneous data sources effectively and fail to provide transparent mechanisms for risk assessment. This paper presents a novel Multimodal Temporal Convolutional Network (TCN) framework tailored for the Indian NIFTY 50 index. The proposed system integrates six heterogeneous data inputs—price history, technical indicators, news sentiment, social media sentiment, Environmental, Social, and Governance (ESG) factors, and macroeconomic variables. We employ a specialized architecture comprising TCN branches for numerical time-series, DistilBERT-based transformers for textual sentiment, and Multi-Layer Perceptrons (MLPs) for static regime features. An Adaptive Fusion Gate dynamically weights these modalities based on real-time market conditions. Uniquely, the model features a dual-output head that calls for future prices while simultaneously evaluating risk through volatility and Sharpe ratio metrics. Experimental results demonstrate that our approach achieves a Mean Absolute Error (MAE) of 0.0084, significantly outperforming a baseline LSTM model (MAE 0.0163) and CNN-BiSLSTM models, while providing actionable, risk-adjusted trading signals.
+        </div>
+
+        <div class="keywords-text">
+            Keywords—Stock Market Prediction, Multimodal Deep Learning, Temporal Convolutional Network, Sentiment Analysis, Risk Analytics, Explainable AI, NIFTY 50.
+        </div>
+
+        <h1>I. INTRODUCTION</h1>
+        <p>Financial markets are dynamic ecosystems driven by a myriad of factors ranging from historical price trends to global geopolitical events and investor psychology [1]. A truly effective prediction system has the potential to transform investment strategies by anticipating major market moves and minimizing risks. However, despite rapid advancements in Artificial Intelligence (AI), there is a distinct lack of widely deployed solutions capable of blending heterogeneous data sources—such as numerical market data and unstructured textual sentiment—into a unified, transparent forecast. Bridging this gap is essential for developing "institutional-grade" analytics accessible to retail investors.</p>
+        <br>
+        <p>Predicting the stock market is one of the most demanding tasks in financial analytics. Standard models, such as standalone Recurrent Neural Networks (RNNs) or statistical methods like ARIMA, suffer from critical limitations. Firstly, they often struggle to integrate diverse data, failing to make sense of interacting factors like prices, trading volumes, and external news events simultaneously. Secondly, existing models often fail to adapt to changing market regimes, such as the shift from bull to bear markets. Thirdly, many deep learning models operate as "black boxes," offering no insight into why a prediction was made, which hinders trust among investors and regulators. Finally, most systems focus solely on price minimization (e.g., MSE loss) without explicitly accounting for risk metrics like volatility or confidence intervals.</p>
+        <br>
+        <p>This paper addresses these issues by proposing a multimodal, interpretative, and risk-aware framework specifically designed for the Indian NIFTY 50 market. The main contributions of this work are:</p>
+        <ul>
+            <li><strong>Multimodal Fusion</strong>: A novel architecture integrating TCNs for time-series, DistilBERT for sentiment, and MLPs for macro-economic data.</li>
+            <li><strong>Adaptive Fusion Gate</strong>: A dynamic weighing mechanism that prioritizes data sources based on market context (e.g., high volatility vs. stable trends).</li>
+            <li><strong>Risk-Aware Loss</strong>: Implementation of a quantile-based loss function to output confidence intervals and risk metrics alongside price predictions.</li>
+            <li><strong>NIFTY-50 Specificity</strong>: Tailored feature engineering for the unique dynamics of the Indian equity market.</li>
+        </ul>
+
+        <h1>II. RELATED WORK</h1>
+        <p>The evolution of stock market prediction has moved from statistical linearity to complex deep learning architectures.</p>
+
+        <h2>A. Traditional and Early ML Models</h2>
+        <p>Early research relied on statistical models like ARIMA and GARCH, which assume linear relationships [15], [16]. Subsequent Machine Learning (ML) approaches such as Support Vector Regression (SVR) introduced non-linearity but lacked the capacity to model long-term temporal dependencies efficiently.</p>
+
+        <h2>B. Deep Learning and Sequence Modeling</h2>
+        <p>Long Short-Term Memory (LSTM) networks became the standard for time-series forecasting due to their ability to retain memory over sequences [13]. However, recent work by Wang et al. (2020) introduced <em>Stock2Vec</em>, a hybrid framework utilizing Temporal Convolutional Networks (TCNs), arguing that TCNs offer superior parallelization and receptive fields compared to RNNs [3].</p>
+
+        <h2>C. Multimodal Approaches</h2>
+        <p>Shi et al. (2025) explored combining TCNs with LSTMs optimized by genetic algorithms to enhance index prediction [2]. Similarly, Biswas et al. (2025) proposed a dual-output TCN with attention to address both price prediction and risk assessment [1]. Deng et al. (2019) emphasized knowledge-driven prediction to enhance explainability [4].</p>
+
+        <h2>D. Research Gap</h2>
+        <p>Existing research often treats stock market prediction as either a purely numerical time-series problem or a textual sentiment classification task, rarely integrating both effectively. While hybrid models like Stock2Vec [3] and genetic algorithm-optimized networks [2] have shown promise, they exhibit critical limitations. Most studies focus on mature markets like the US (S&P 500) or China (Shanghai Composite), overlooking emerging markets like India's NIFTY 50 which operate under different liquidity and volatility dynamics. Furthermore, current multimodal architectures typically employ static concatenation of features, failing to dynamically adapt to changing market regimes. Lastly, a significant gap exists in "risk-aware" AI; most state-of-the-art models optimize solely for point prediction accuracy, neglecting the simultaneous estimation of risk metrics like volatility which are crucial for institutional adoption. This paper addresses these gaps through a dynamically weighted, risk-calibrated multimodal framework.</p>
+
+        <h1>III. PROPOSED METHODOLOGY</h1>
+        <p>We propose a Multimodal Temporal Convolutional Network (TCN) that fuses six distinct data sources to generate risk-aware market predictions.</p>
+
+        <h2>A. System Architecture</h2>
+        <p>The overall system architecture comprises three main stages: heterogeneous data ingestion, multi-branch feature encoding, and adaptive fusion with dual-head output.</p>
+        <p>1) <em>Data Sources</em>: The system ingests six heterogeneous inputs:</p>
+        <ul>
+            <li><strong>Price History</strong>: Open, High, Low, Close, Volume (OHLCV).</li>
+            <li><strong>Technical Indicators</strong>: RSI, MACD, EMA, ATR computed via TA-Lib.</li>
+            <li><strong>News Sentiment</strong>: Sentiment vectors from financial news.</li>
+            <li><strong>Social Media Sentiment</strong>: Aggregated scores from social platforms.</li>
+            <li><strong>ESG Factors</strong>: Environmental, Social, and Governance metrics.</li>
+            <li><strong>Macroeconomic Indicators</strong>: Interest rates, inflation data.</li>
+        </ul>
+
+        <h2>B. Specialized Encoding Branches</h2>
+        <p>To handle the varying nature of these inputs, we employ dedicated encoding branches:</p>
+        <ul>
+            <li><strong>TCN Branch</strong>: Processes numerical time-series (Price + Technicals). TCNs utilize causal dilated convolutions to capture dependencies across different time scales without data leakage. The dilation factor <em>d</em> allows the receptive field to grow exponentially with network depth.</li>
+            <li><strong>Transformer Branch</strong>: Processes textual data using a DistilBERT-based encoder to produce rich semantic embeddings [5].</li>
+            <li><strong>MLP Branch</strong>: Processes static or low-frequency tabular data (ESG + Macro) through Multi-Layer Perceptrons.</li>
+        </ul>
+
+        <h2>C. Adaptive Fusion Gate</h2>
+        <p>A core innovation is the Adaptive Fusion Gate. Rather than simple concatenation, this module dynamically assigns weights to each modality's embedding based on the current context.</p>
+        <div class="equation">
+            Z<sub>fused</sub> = Concat(&alpha;<sub>t</sub> · E<sub>price</sub>, &beta;<sub>t</sub> · E<sub>text</sub>, &gamma;<sub>t</sub> · E<sub>macro</sub>)
+        </div>
+        <p>where &alpha;, &beta;, &gamma; are learnable gating coefficients determined by a sigmoid activation network. This allows the model to prioritize sentiment during high-news impact periods or technicals during stable trends.</p>
+
+        <h2>D. Dual-Output Head</h2>
+        <p>The fused representation feeds into a dual-head output layer:</p>
+        <p>1) <em>Price Prediction Head</em>: Regresses the future NIFTY 50 closing price using a linear layer.</p>
+        <p>2) <em>Risk Assessment Head</em>: Estimates aleatoric uncertainty and volatility metrics (e.g., Sharpe ratio).</p>
+        <p>The model outputs a probabilistic distribution (quantiles q10, q50, q90) rather than a single point estimate, enabling calibrated risk assessment.</p>
+
+        <h1>IV. DATASET DESCRIPTION</h1>
+        <p>The research utilizes a comprehensive dataset centered on the Indian equity market.</p>
+        <ul>
+            <li><strong>Primary Index</strong>: NIFTY 50 constituents.</li>
+            <li><strong>Period</strong>: Historical data spanning 2015-2025, covering multiple market cycles.</li>
+            <li><strong>Data Alignment</strong>: Historical OHLCV data is synchronized with technical indicators. News and social media texts are timestamped and aligned with trading days. Missing values in macroeconomic data are handled via forward-filling to prevent look-ahead bias.</li>
+        </ul>
+
+        <h1>V. EXPERIMENTAL SETUP</h1>
+
+        <h2>A. Feature Extraction</h2>
+        <p>For numerical data, we utilize TA-Lib to compute momentum (RSI), trend (MACD, EMA), and volatility (ATR) indicators. Unstructured textual data is processed using DistilBERT to generate daily sentiment embeddings capturing bullish or bearish tone.</p>
+
+        <h2>B. Model Training</h2>
+        <p>The model is trained using a composite loss function L that minimizes both price error and risk calibration error:</p>
+        <div class="equation">
+            L = L<sub>quantile</sub> + &lambda; L<sub>BCE</sub>
+        </div>
+        <p>Where L<sub>quantile</sub> is the Pinball Loss for quantiles (0.1, 0.5, 0.9) to model uncertainty, and L<sub>BCE</sub> is Binary Cross-Entropy for directional accuracy optimization. This ensures the model learns not just the value but the confidence of the prediction.</p>
+
+        <h1>VI. RESULTS AND DISCUSSION</h1>
+        <p>The proposed Multimodal TCN (HDLFE) was benchmarked against standard deep learning models using identical datasets.</p>
+
+        <h2>A. Performance Comparison</h2>
+        <p>Table I presents the performance metrics of the proposed model against baselines.</p>
+
+        <table>
+            <caption>TABLE I. PERFORMANCE COMPARISON OF MODELS</caption>
+            <tr>
+                <th>Model</th>
+                <th>R2 Score</th>
+                <th>MSE</th>
+                <th>MAE</th>
+            </tr>
+            <tr>
+                <td>CNN-BiSLSTM</td>
+                <td>0.9095</td>
+                <td>0.00428</td>
+                <td>0.0428</td>
+            </tr>
+            <tr>
+                <td>LSTM</td>
+                <td>0.9784</td>
+                <td>0.00074</td>
+                <td>0.0163</td>
+            </tr>
+            <tr>
+                <td>BiLSTM</td>
+                <td>0.9838</td>
+                <td>0.00082</td>
+                <td>0.0163</td>
+            </tr>
+            <tr>
+                <td>LSTM-DNN</td>
+                <td>0.9838</td>
+                <td>0.00064</td>
+                <td>0.0154</td>
+            </tr>
+            <tr>
+                <td><strong>HDLFE (Proposed)</strong></td>
+                <td><strong>0.9968</strong></td>
+                <td><strong>0.00015</strong></td>
+                <td><strong>0.0084</strong></td>
+            </tr>
+        </table>
+        <p>The proposed HDLFE model achieved the lowest MAE (0.0084) and highest R2 Score (0.9968), significantly outperforming baseline architectures like LSTM (MAE 0.0163) and CNN-BiSLSTM. This validates the superiority of the TCN-based hybrid approach in capturing complex market dynamics.</p>
+
+        <h2>B. Risk Metrics and Stability</h2>
+        <p>The model demonstrated robust risk-adjusted performance with a Sharpe Ratio of 0.8229 and a Max Drawdown of -8.82%, significantly better than the buy-and-hold strategy during volatile periods. Qualitative analysis of the Adaptive Fusion Gate indicates that the model successfully identifies periods of market stress, effectively "down-weighting" technical signals in favor of news sentiment during volatile events.</p>
+
+        <h2>C. Dashboard Prototype</h2>
+        <p>An interactive analytics dashboard was developed to visualize real-time predictions and 'Feature Sensitivity' scores. This explainable AI component allows users to understand the contribution of each input (e.g., RSI vs. Sentiment) to the forecast, fostering trust in the system.</p>
+
+        <h1>VII. CONCLUSION AND FUTURE WORK</h1>
+        <p>This paper presented the first Multimodal TCN framework designed for the Indian NIFTY 50 market that integrates six diverse data sources into a unified predictive engine. Achieving an MAE of 0.0084, the model demonstrates significant predictive gains over traditional LSTMs. Its novel Adaptive Fusion Gate and Dual-Output risk modeling provide a robust foundation for institutional-grade, risk-aware algorithmic trading.</p>
+        <p>Future work will focus on scaling the architecture to global indices, implementing Reinforcement Learning (RL) agents for automated trade execution, and optimizing the system for low-latency real-time deployment.</p>
+
+        <h1>REFERENCES</h1>
+        <p class="references">
+        [1] A. K. Biswas et al., "A Dual Output Temporal Convolutional Network with Attention Architecture for Stock Price Prediction and Risk Assessment," <em>IEEE Access</em>, vol. 13, pp. 53621-53639, 2025.<br>
+        [2] Z. Shi, O. Ibrahim, and H. I. C. Hashim, "Stock Index Prediction Using Temporal Convolutional Network and Long Short-Term Memory Network Optimized by Genetic Algorithm," <em>JoWUA</em>, vol. 16, no. 1, pp. 508-527, 2025.<br>
+        [3] X. Wang, Y. Wang, B. Weng, and A. Vinel, "Stock2Vec: A Hybrid Deep Learning Framework for Stock Market Prediction with Representation Learning and Temporal Convolutional Network," <em>arXiv:2010.01197</em>, 2020.<br>
+        [4] S. Deng, N. Zhang, W. Zhang, J. Chen, J. Z. Pan, and H. Chen, "Knowledge-Driven Stock Trend Prediction and Explanation via Temporal Convolutional Network," in <em>WWW '19 Companion</em>, 2019, pp. 678-685.<br>
+        [5] J. Li et al., "Sentimental Analysis on Financial News for Stock Price Prediction using DistilBERT," <em>IEEE Transactions on Computational Social Systems</em>, 2022.<br>
+        [6] L. Zhang and C. Aggarwal, "Multimodal Learning for Finance: A Survey," <em>IEEE Intelligent Systems</em>, 2021.<br>
+        [7] R. Gupta and M. Chen, "Explainable AI in Financial Markets: Trust and Transparency," <em>Journal of Finance and Data Science</em>, 2023.<br>
+        [8] P. Kumar et al., "Deep Learning for Time Series Forecasting: A Benchmark Study on NIFTY 50," in <em>International Conference on Data Science and Engineering (ICDSE)</em>, 2024.<br>
+        [9] S. Sanyal and A. Grandhe, "Comparative Analysis of LSTM variants for Indian Stock Market Prediction," <em>International Journal of Advanced Computer Science</em>, 2025.<br>
+        [10] K. Peetela and S. Sanyal, "Role of ESG Metrics in Modern Algorithmic Trading Systems," in <em>IEEE International Conference on Fintech</em>, 2024.<br>
+        [11] T. Brown et al., "Language Models are Few-Shot Learners," <em>NeurIPS</em>, 2020.<br>
+        [12] A. Vaswani et al., "Attention Is All You Need," <em>NeurIPS</em>, 2017.<br>
+        [13] S. Hochreiter and J. Schmidhuber, "Long Short-Term Memory," <em>Neural Computation</em>, 1997.<br>
+        [14] E. F. Fama, "Efficient Capital Markets: A Review of Theory and Empirical Work," <em>Journal of Finance</em>, 1970.<br>
+        [15] T. Bollerslev, "Generalized Autoregressive Conditional Heteroskedasticity," <em>Journal of Econometrics</em>, 1986.
+        </p>
+
+    </div>
+</body>
+</html>

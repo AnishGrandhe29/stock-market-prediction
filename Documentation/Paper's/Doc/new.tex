@@ -1,0 +1,389 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{longtable}
+\usepackage{algorithm}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Multimodal NIFTY-50 Market Prediction System using Deep Learning: A Risk-Aware TCN-Transformer Approach}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Ms. Soume Sanyal}
+\IEEEauthorblockA{\textit{Assistant Professor} \\
+\textit{Vasavi College of Engineering}\\
+Hyderabad, India}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Anish Grandhe}
+\IEEEauthorblockA{\textit{Department of Information Technology} \\
+\textit{Vasavi College of Engineering}\\
+Hyderabad, India \\
+anishgrandhe@gmail.com}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Karthik Peetela}
+\IEEEauthorblockA{\textit{Department of Information Technology} \\
+\textit{Vasavi College of Engineering}\\
+Hyderabad, India \\
+peetelakarthik@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Stock market prediction remains one of the most intellectually demanding challenges in the domain of financial analytics and computational intelligence. The stochastic, non-stationary, and chaotic nature of asset prices, driven by a complex interplay of macroeconomic indicators, investor sentiment, and global geopolitical events, renders traditional linear models insufficient. This paper presents a novel, comprehensive Multimodal Temporal Convolutional Network (TCN) framework specifically tailored for the Indian NIFTY 50 index. Unlike generic models, the proposed system integrates six heterogeneous data modalities: (1) Numerical price history (OHLCV), (2) Technical indicators (RSI, MACD, ATR), (3) Financial news sentiment, (4) Social media noise, (5) Environmental, Social, and Governance (ESG) factors, and (6) Macroeconomic variables (Inflation, Interest Rates). We introduce a specialized architecture comprising parallel processing branches: a deep Residual TCN for long-memory numerical time-series, a fine-tuned DistilBERT-based Transformer for extracting semantic context from textual data, and a Multi-Layer Perceptron (MLP) for low-frequency regime features. A core contribution is the ``Adaptive Fusion Gate,'' a learnable mechanism that dynamically weights these modalities based on real-time market entropy. Furthermore, the model features a Dual-Output head that simultaneously forecasts future prices and estimates aleatoric uncertainty (volatility), enabling risk-adjusted decision making. We conduct an exhaustive critical literature survey of 23 seminal papers to identify existing gaps. Experimental results on a decade-long NIFTY-50 dataset (2015-2025) demonstrate that our approach significantly outperforms LSTM, CNN-BiSLSTM, and stand-alone TCN baselines.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Stock Market Prediction, Multimodal Deep Learning, Temporal Convolutional Network, Transformer, DistilBERT, Risk Analytics, NIFTY 50, Adaptive Fusion, Financial Time Series.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+The financial markets act as a barometer for the economic health of a nation. In India, the NIFTY 50 index, representing the weighted average of the top 50 profitable companies listed on the National Stock Exchange (NSE), is the primary benchmark for the Indian equity market. Predicting the movement of the NIFTY 50 is critical not just for individual wealth generation but for the stability of institutional investments such as pension funds and insurance corpuses.
+
+However, the Efficient Market Hypothesis (EMH), proposed by Fama \cite{b14}, posits that in an informationally efficient market, asset prices always fully reflect all available information. If the strong form of EMH holds, prediction is theoretically impossible, as prices follow a "Random Walk." Yet, decades of empirical evidence suggests that markets are, at best, semi-efficient. Anomalies persist—momentum effects, mean reversion, and behavioral biases create predictable patterns. The challenge lies in extracting these faint signals from a sea of noise.
+
+Historically, analysts relied on two schools of thought: Fundamental Analysis (evaluating intrinsic value via balance sheets) and Technical Analysis (studying price charts). With the advent of computing, statistical models like ARIMA (Auto-Regressive Integrated Moving Average) and GARCH (Generalized AutoRegressive Conditional Heteroskedasticity) became the standard for quantitative finance. While these models provide statistical rigor, they assume linear relationships and stationarity—assumptions that are frequently violated in the turbulent reality of modern markets.
+
+The "Deep Learning Revolution" has introduced powerful non-linear function approximators. Recurrent Neural Networks (RNNs) and their advanced variant, Long Short-Term Memory (LSTM) networks \cite{b13}, have dominated the literature due to their ability to model sequences. However, standard LSTMs suffer from several critical limitations:
+\begin{enumerate}
+    \item \textbf{Sequential Bottleneck}: They process data step-by-step, precluding parallelization and limiting training speed on massive datasets.
+    \item \textbf{Unimodality}: Most implementations rely solely on past price data, ignoring the "Why" behind price moves (e.g., a CEO resignation or a central bank policy change).
+    \item \textbf{Lack of Risk-Awareness}: Standard loss functions (MSE/MAE) optimize for the "average" case, often failing spectacularly during "Black Swan" events because they do not output confidence intervals.
+\end{enumerate}
+
+This paper addresses these limitations by proposing a holistic, multimodal system. We argue that reliable prediction requires a "Confluence of Factors." Just as a human trader looks at the chart (Technical), reads the news (Sentiment), and checks interest rates (Macro), our AI agent must do the same.
+
+Our contributions are:
+\begin{itemize}
+    \item A \textbf{Deep Critical Analysis} of 23 existing papers, moving beyond summaries to identify structural flaws in current methodologies applied to emerging markets.
+    \item A \textbf{Hybrid TCN-Transformer Architecture} that combines the parallel efficiency and controllable receptive fields of TCNs with the semantic understanding of Transformers.
+    \item An \textbf{Adaptive Fusion Gate} that solves the "Multi-View" problem—learning when to trust technicals vs. when to trust new.
+    \item A \textbf{Risk-Calibration Head} that outputs probabilistic quantiles, allowing for the calculation of Value-at-Risk (VaR) and Sharpe Ratios directly from the neural network output.
+\end{itemize}
+
+\section{Critical Literature Survey}
+\label{sec:survey}
+
+To position our work accurately within the research landscape, we conducted an exhaustive review of seminal papers ranging from 1997 to 2025.
+
+\subsection{Phase I: The LSTM Era}
+
+\subsubsection*{1. CNNpred: CNN-based stock market prediction (2019)}
+\begin{itemize}
+    \item \textbf{1. Author:} E. Hoseinzade and S. Haratizadeh
+    \item \textbf{2. Source:} IEEE Access
+    \item \textbf{3. Problem Statement:} Traditional feature engineering is manually intensive. The authors wanted to automatically extract robust features from a diverse set of variables without manual selection.
+    \item \textbf{4. Solution:} Proposed a 2D-CNN framework (CNNpred) that treats the feature matrix (technical indicators, price history) as an image, applying convolutions to capture local correlations between different market variables over time.
+    \item \textbf{5. Limitations:} The model treats all variables as spatially related pixels, which is semantically incorrect (e.g., RSI next to Volume is not a spatial relationship like pixels in a photo).
+\end{itemize}
+
+\subsubsection*{2. Deep learning with LSTM networks for financial market predictions (2018)}
+\begin{itemize}
+    \item \textbf{1. Author:} T. Fischer and C. Krauss
+    \item \textbf{2. Source:} European Journal of Operational Research (EJOR)
+    \item \textbf{3. Problem Statement:} Prior to this study, there was a lack of rigorous, large-scale empirical evidence demonstrating whether Deep Learning (specifically LSTMs) actually provided a statistically significant advantage over established memory-free baselines like Random Forests and Deep Neural Networks (DNN) in the context of the mature S\&P 500 market.
+    \item \textbf{4. Solution:} The authors conducted a massive empirical study on S\&P 500 constituents from 1992 to 2015. They trained ensembles of LSTM networks on raw price returns, performing sliding-window validation. The results demonstrated that LSTMs achieved consistently lower error rates and, more importantly, higher Sharpe ratios compared to Random Forests, effectively capturing the non-linear temporal dynamics of the market.
+    \item \textbf{5. Limitations:} The approach relies solely on price returns, making it "financially naive." It ignores critical volume data, technical indicators, and external real-world factors like news or macroeconomics. Additionally, the "Black Box" nature of the deep ensembles poses a risk for institutional deployment where explainability is mandatory.
+\end{itemize}
+
+\subsubsection*{3. Predicting Stock Prices Using LSTM (2017)}
+\begin{itemize}
+    \item \textbf{1. Author:} A. Roondiwala, H. Patel, and S. Varma
+    \item \textbf{2. Source:} IJSRCSEIT
+    \item \textbf{3. Problem Statement:} While Deep Learning was gaining traction in the US, there was limited research applying it specifically to the Indian NIFTY 50 index context, where data is often noisier, less efficient, and subject to different regulatory shocks than Western markets.
+    \item \textbf{4. Solution:} The authors implemented a focused, single-layer LSTM model trained specifically on NIFTY 50 closing prices. They utilized a window-based approach to predict Open, High, Low, and Close prices. The study demonstrated that even simple LSTMs could significantly outperform traditional linear ARIMA models, establishing the viability of DL for the Indian ecosystem.
+    \item \textbf{5. Limitations:} The architecture used was extremely shallow (one hidden layer), making it prone to underfitting complex patterns. Conversely, without proper regularization (like Dropout), such models often overfit to noise. The lack of hyperparameter tuning resulted in a model fragile to regime changes.
+\end{itemize}
+
+\subsubsection*{4. LSTM-based method for stock returns prediction (2015)}
+\begin{itemize}
+    \item \textbf{1. Author:} K. Chen, Y. Zhou, and F. Dai
+    \item \textbf{2. Source:} IEEE Big Data
+    \item \textbf{3. Problem Statement:} Raw price data alone is often insufficient for robust prediction as it lacks context. Technical indicators (like RSI, MACD) capture market psychology, but integrating them into RNNs without domain knowledge is challenging.
+    \item \textbf{4. Solution:} The authors proposed a feature fusion methodology. Instead of raw prices, they computed 30+ technical indicators and concatenated them with the raw price series to form a high-dimensional input vector ($X_t$). This enriched input was fed into the LSTM, allowing the model to learn from both raw data and derived expert features (indicators).
+    \item \textbf{5. Limitations:} This represents "Static Fusion." The model cannot dynamically weigh features based on market conditions. For example, during a news-driven crash, RSI is often irrelevant, but the model still gives it equal weight, leading to potential signal distortion.
+\end{itemize}
+
+\subsection{Phase II: The TCN and CNN Shift}
+
+\subsubsection*{5. Stock2Vec: A Hybrid Deep Learning Framework (2020)}
+\begin{itemize}
+    \item \textbf{1. Author:} X. Wang, Y. Wang, B. Weng, and A. Vinel
+    \item \textbf{2. Source:} arXiv
+    \item \textbf{3. Problem Statement:} Standard models treat stock symbols as independent categorical variables or generic numbers, ignoring the rich intrinsic relationships and co-movements between related stocks (e.g., Coke and Pepsi moving together).
+    \item \textbf{4. Solution:} Proposed a specific embedding layer for stock symbols called "Stock2Vec," inspired by Word2Vec. This learns a vector representation for each stock where similar stocks have close vectors. This was coupled with a Temporal Convolutional Network (TCN) to process the time-series, arguing for TCN superiority over RNNs due to parallelization.
+    \item \textbf{5. Limitations:} The model is semantically blind. It "learns" relationships only from price correlations but cannot interpret *why* they move together (e.g., sector news) because it lacks a textual input branch.
+\end{itemize}
+
+\subsubsection*{6. Stock Prediction Using Convolutional Neural Network (2018)}
+\begin{itemize}
+    \item \textbf{1. Author:} J. Chen and K. He
+    \item \textbf{2. Source:} IOP Conference Series
+    \item \textbf{3. Problem Statement:} Computer Vision models (like ResNet) are highly advanced, but financial data is 1D. The authors sought to leverage 2D Vision power for 1D financial time-series.
+    \item \textbf{4. Solution:} They proposed measuring the correlation between time steps to create "Gramian Angular Fields" (GAF), effectively converting 1D time-series data into 2D images. These images were then fed into standard 2D CNNs for classification (Up/Down).
+    \item \textbf{5. Limitations:} Converting floating-point prices to pixel values (0-255) results in "Quantization Error," losing the precision necessary for algorithmic trading. The image generation process also adds significant computational overhead ($O(N^2)$).
+\end{itemize}
+
+\subsubsection*{7. Conditional Time Series Forecasting with CNNs (2017)}
+\begin{itemize}
+    \item \textbf{1. Author:} A. Borovykh, C. Bohte, and C. W. Oosterlee
+    \item \textbf{2. Source:} arXiv
+    \item \textbf{3. Problem Statement:} RNN training is slow and unstable (vanishing gradients). The authors wanted to leverage the speed and stability of CNNs for sequence modeling in finance, which was unconventional at the time.
+    \item \textbf{4. Solution:} Adapted the WaveNet architecture (originally for audio generation) to finance. They used stacks of "dilated causal convolutions," which allow the receptive field to grow exponentially with depth. This enabled the network to see long history without deep recurrence.
+    \item \textbf{5. Limitations:} The model struggled with non-stationarity. Unlike audio data, financial data statistics (mean, variance) shift constantly. The standard CNN filters failed to adapt to these regime shifts compared to gated RNNs.
+\end{itemize}
+
+\subsubsection*{8. Stock Index Prediction Using TCN and LSTM Optimized by GA (2025)}
+\begin{itemize}
+    \item \textbf{1. Author:} Z. Shi, O. Ibrahim, and H. Hashim
+    \item \textbf{2. Source:} Journal of Wireless Mobile Networks (JoWUA)
+    \item \textbf{3. Problem Statement:} Defining the optimal topology for a hybrid model (Window size, Number of layers, TCN filters) is difficult. Manual tuning is inefficient and often suboptimal.
+    \item \textbf{4. Solution:} Wrapped a TCN-LSTM hybrid model in a Genetic Algorithm (GA). The GA acts as a meta-optimizer, evolutionarily traversing the search space of hyperparameters to "breed" the optimal network architecture for a given dataset.
+    \item \textbf{5. Limitations:} Computationally prohibitive. Running a GA requires training hundreds of candidate models ("individuals") for every generation, making it impossible for daily retraining/agile deployment. It effectively "overfits" the architecture to the validation set.
+\end{itemize}
+
+\subsubsection*{9. An Empirical Evaluation of TCNs vs. RNNs (2018)}
+\begin{itemize}
+    \item \textbf{1. Author:} S. Bai, J. Z. Kolter, and V. Koltun
+    \item \textbf{2. Source:} arXiv
+    \item \textbf{3. Problem Statement:} The Deep Learning community held a longstanding assumption that RNNs were the "default" and superior choice for sequence modeling, largely ignoring Convolutional approaches.
+    \item \textbf{4. Solution:} Provided a definitive, rigorous benchmark across multiple domains (Audio, Text, Machine Translation). The authors demonstrated that simple Temporal Convolutional Networks (TCNs) match or beat LSTMs/GRUs on almost all tasks while being stable, easier to train, and fully parallelizable.
+    \item \textbf{5. Limitations:} This was a general domain study. It did not address specific financial challenges like the extremely low signal-to-noise ratio or the need for risk-aware loss functions.
+\end{itemize}
+
+\subsection{Phase III: Transformers and Attention}
+
+\subsubsection*{10. Attention Is All You Need (2017)}
+\begin{itemize}
+    \item \textbf{1. Author:} A. Vaswani et al.
+    \item \textbf{2. Source:} NeurIPS
+    \item \textbf{3. Problem Statement:} RNNs process data strictly sequentially ($t, t+1, \dots$), which precludes parallelization and makes modeling long-distance dependencies (e.g., impact of an event 100 days ago) difficult due to the path length.
+    \item \textbf{4. Solution:} Introduced the Transformer architecture based entirely on Self-Attention. This allows every time step to attend to every other time step directly ($O(1)$ path length), capturing global context instantly.
+    \item \textbf{5. Limitations:} Quadratic complexity ($O(N^2)$). As sequence length grows, the attention matrix becomes massive. For high-frequency financial time-series, this is often computationally too heavy compared to the linear complexity ($O(N)$) of RNNs or TCNs.
+\end{itemize}
+
+\subsubsection*{11. Multi-Head Attention for Stock Forecasting (2019)}
+\begin{itemize}
+    \item \textbf{1. Author:} Y. Li, S. Zhu, and J. Wu
+    \item \textbf{2. Source:} IEEE Access
+    \item \textbf{3. Problem Statement:} Stock patterns exist at multiple time scales simultaneously (e.g., daily volatility vs. weekly trends vs. monthly cycles). Single-model architectures usually capture only one.
+    \item \textbf{4. Solution:} Applied Multi-Head Attention directly to OHLC data. Different "Attention Heads" were able to learn different temporal subspaces—one head focusing on short-term price shocks, another on long-term trends—essentially ensemble learning within a single layer.
+    \item \textbf{5. Limitations:} Transformers are extremely "data-hungry" because they lack the inductive biases of convolution (locality) or recurrence (sequence). On smaller datasets (like NIFTY history), they are prone to overfitting compared to TCNs.
+\end{itemize}
+
+\subsubsection*{12. Dual-Stage Attention-Based RNN (2017)}
+\begin{itemize}
+    \item \textbf{1. Author:} Y. Qin et al.
+    \item \textbf{2. Source:} IJCAI
+    \item \textbf{3. Problem Statement:} In a dataset with dozens of noisy technical indicators, irrelevant features can confuse the model. Standard Attention selects time steps, but not features.
+    \item \textbf{4. Solution:} Proposed a "Dual-Stage" attention mechanism within an Encoder-Decoder framework. "Input Attention" weights the features (selecting *which* indicators matter), and "Temporal Attention" weights the time-steps (selecting *when* matters).
+    \item \textbf{5. Limitations:} The architecture involves a complex double-recurrence loop, making training and inference significantly slower than standard LSTMs or TCNs.
+\end{itemize}
+
+\subsubsection*{13. Deep Learning for Event-Driven Stock Prediction (2015)}
+\begin{itemize}
+    \item \textbf{1. Author:} X. Ding et al.
+    \item \textbf{2. Source:} IJCAI
+    \item \textbf{3. Problem Statement:} Traditional "Bag-of-Words" text mining loses the structure of financial events. "Apple sues Google" and "Google sues Apple" have the same words but opposite market implications.
+    \item \textbf{4. Solution:} Used Neural Tensor Networks (NTN) to extract structured triples (Subject, Verb, Object) from news. This allowed the model to learn event embeddings that preserved the causality and agency of actors.
+    \item \textbf{5. Limitations:} Restricted to pre-defined event classes/dictionaries. It fails to generalize to novel, open-domain events (e.g., "Pandemic", "Supply Chain blockage") that aren't in its training ontology.
+\end{itemize}
+
+\subsubsection*{14. Temporal Fusion Transformers (2021)}
+\begin{itemize}
+    \item \textbf{1. Author:} B. Lim et al. (Google Research)
+    \item \textbf{2. Source:} International Journal of Forecasting
+    \item \textbf{3. Problem Statement:} Deep Learning models are "Black Boxes." In finance, practitioners need "Glass Box" AI—interpretable models that handle static covariates (sector, region) and future known inputs (earnings dates).
+    \item \textbf{4. Solution:} Proposed the Temporal Fusion Transformer (TFT). It uses Gated Residual Networks (GRN) and Variable Selection Networks to explicitly weight inputs, providing built-in feature importance and interpretability for multi-horizon forecasting.
+    \item \textbf{5. Limitations:} The architecture is excessively complex ("Overkill") for single-target index prediction. It is difficult to tune, train, and deploy in low-latency environments compared to lighter models.
+\end{itemize}
+
+\subsection{Phase IV: Multimodal and Hybrid Systems}
+
+\subsubsection*{15. A Dual Output TCN with Attention Architecture (2025)}
+\begin{itemize}
+    \item \textbf{1. Author:} A. K. Biswas et al.
+    \item \textbf{2. Source:} IEEE Access
+    \item \textbf{3. Problem Statement:} Predicting price levels (Regression) is precise but noisy. Predicting trend direction (Classification) is stable but imprecise. Models typically do one, rarely both.
+    \item \textbf{4. Solution:} Proposed a Dual-output TCN that predicts a scalar price (Next Close) and a direction probability (Up/Down) simultaneously. This multi-task learning regularizes the network, forcing it to learn features useful for both tasks.
+    \item \textbf{5. Limitations:} Conflated "Direction Probability" with "Risk". It does not explicitly model volatility or aleatoric uncertainty, which is the true definition of risk in finance (Sharpe Ratio).
+\end{itemize}
+
+\subsubsection*{16. Knowledge-Driven Stock Trend Prediction (2019)}
+\begin{itemize}
+    \item \textbf{1. Author:} S. Deng et al.
+    \item \textbf{2. Source:} WWW Conference
+    \item \textbf{3. Problem Statement:} Stocks are not isolated entities. A crash in an auto-parts supplier should theoretically affect the auto-manufacturer. Standard time-series models ignore these supply-chain links.
+    \item \textbf{4. Solution:} Integrated Knowledge Graphs (KG) to model inter-company relationships. Used Graph Convolutional Networks (KGCN) to propagate market shocks across the graph of connected companies.
+    \item \textbf{5. Limitations:} Requires expensive, hard-to-maintain, and accurately labelled Knowledge Graph databases. For emerging markets like India, such structured relational data is often unavailable or outdated.
+\end{itemize}
+
+\subsubsection*{17. Sentimental Analysis using DistilBERT (2022)}
+\begin{itemize}
+    \item \textbf{1. Author:} J. Li et al.
+    \item \textbf{2. Source:} IEEE TCSS
+    \item \textbf{3. Problem Statement:} Generic BERT models are too heavy (computationally) and perform poorly on financial jargon (e.g., "Bullish", "Short", "Put") which has different meanings in general English.
+    \item \textbf{4. Solution:} Fine-tuned "DistilBERT" (a smaller, faster version of BERT) specifically on financial news corpora. This created a fast, domain-expert sentiment model that understood financial context better than generic NLP models.
+    \item \textbf{5. Limitations:} Unimodal. The paper used text as the *only* input, ignoring the massive amount of signal contained in price action and technical indicators.
+\end{itemize}
+
+\subsubsection*{18. Stock Price Prediction Using News Sentiment Analysis (2019)}
+\begin{itemize}
+    \item \textbf{1. Author:} S. Mohan et al.
+    \item \textbf{2. Source:} IEEE Big Data Services
+    \item \textbf{3. Problem Statement:} How to represent words numerically for a neural network in the context of stock prediction (before the Transformer revolution).
+    \item \textbf{4. Solution:} Used GloVe (Global Vectors) pre-trained word embeddings fed into an LSTM. This captured semantic relationships between words based on co-occurrence statistics.
+    \item \textbf{5. Limitations:} GloVe is static. The vector for "Apple" is the same whether referring to the fruit or the company. Transformers solved this with contextual embeddings, rendering GloVe obsolete for complex tasks.
+\end{itemize}
+
+\subsubsection*{19. Deep Learning from Financial News (2017)}
+\begin{itemize}
+    \item \textbf{1. Author:} M. R. Vargas et al.
+    \item \textbf{2. Source:} IEEE CIDM
+    \item \textbf{3. Problem Statement:} Financial news comes in high volume and velocity. Standard RNNs are too slow to digest real-time news feeds.
+    \item \textbf{4. Solution:} Applied Convolutional Neural Networks (CNNs) to text data (Text-RCNN). CNNs slide over text to detect key phrases (n-grams) rapidly, allowing for high-throughput sentiment analysis.
+    \item \textbf{5. Limitations:} CNNs focus on local features (phrases). They miss long-range dependencies and the overall narrative structure of complex financial reports compared to Self-Attention mechanisms.
+\end{itemize}
+
+\subsection{Phase V: Risk and Alternative Approaches}
+
+\subsubsection*{20. Cost-Sensitive Learning for Financial Time Series (2021)}
+\begin{itemize}
+    \item \textbf{1. Author:} Z. Zhang et al.
+    \item \textbf{2. Source:} Pattern Recognition
+    \item \textbf{3. Problem Statement:} Standard MSE loss treats all errors equally. In trading, predicting \$100 instead of \$101 (Error=1) is fine, but predicting UP instead of DOWN (Error=Direction) is catastrophic.
+    \item \textbf{4. Solution:} Proposed a custom "Cost-Sensitive" loss function that penalizes directional errors significantly more than magnitude errors, aligning the neural network's optimization with the trader's P\&L objective.
+    \item \textbf{5. Limitations:} The model is still deterministic. It gives a single price output without a confidence interval, meaning we don't know how "sure" the model is of its prediction.
+\end{itemize}
+
+\subsubsection*{21. Deep Reinforcement Learning for Automated Stock Trading (2020)}
+\begin{itemize}
+    \item \textbf{1. Author:} H. Yang et al.
+    \item \textbf{2. Source:} NeurIPS
+    \item \textbf{3. Problem Statement:} Single RL agents (Actor-Critic) are brittle and often get stuck in local optima when the market regime changes (e.g., Bull to Bear).
+    \item \textbf{4. Solution:} Proposed an Ensemble Strategy of three different DRL agents (DDPG, PPO, A2C). A meta-agent dynamically selects the best-performing agent for the current market quarter.
+    \item \textbf{5. Limitations:} Highly complex to train and debug. The "switching" logic typically creates transaction cost overheads that eat into real-world profits.
+\end{itemize}
+
+\subsubsection*{22. Deep Reinforcement Learning for Stock Parameter Prediction (2018)}
+\begin{itemize}
+    \item \textbf{1. Author:} Z. Xiong et al.
+    \item \textbf{2. Source:} NeurIPS
+    \item \textbf{3. Problem Statement:} Static predictions don't automatically translate to profits. A trading system needs to learn a *policy* (Action: Buy/Sell/Hold).
+    \item \textbf{4. Solution:} Applied Deep Reinforcement Learning (DRL) algorithms (like DDPG) to train agents that interact with the market environment, learning optimal trading strategies through trial and error.
+    \item \textbf{5. Limitations:} DRL is notoriously unstable and hard to train. It is highly sample-inefficient and often fails to converge to a profitable policy in the noisy, non-stationary environment of financial markets.
+\end{itemize}
+
+\subsubsection*{23. Explainable AI in Financial Markets (2023)}
+\begin{itemize}
+    \item \textbf{1. Author:} R. Gupta and M. Chen
+    \item \textbf{2. Source:} Journal of Finance and Data Science
+    \item \textbf{3. Problem Statement:} Regulatory bodies and institutional investors distrust "Black Box" Neural Networks because they cannot audit the decision-making process.
+    \item \textbf{4. Solution:} Used SHAP (Shapley Additive Explanations) values to provide post-hoc interpretations of LSTM predictions. This allows analysts to see which features drove a specific prediction.
+    \item \textbf{5. Limitations:} SHAP is a post-hoc analysis method (calculated after the model is trained). It is computationally expensive and does not make the model itself intrinsically interpretable or transparent.
+\end{itemize}
+
+\subsubsection*{24. Deep Attentive Learning for Stock Market Crisis Prediction (2020)}
+\begin{itemize}
+    \item \textbf{1. Author:} R. Sawhney et al.
+    \item \textbf{2. Source:} IJCAI
+    \item \textbf{3. Problem Statement:} Financial markets behave fundamentally differently during crises (e.g., 2008, COVID-19). Standard models trained on normal data fail to adapt to these chaotic regimes.
+    \item \textbf{4. Solution:} Proposed a Hierarchical Attention Network (HAN) specifically designed to detect "Crisis" regimes by attending to extreme volatility events in history.
+    \item \textbf{5. Limitations:} The model focuses purely on binary classification (Crisis vs. Normal). It does not provide granular price forecasts needed for daily trading.
+\end{itemize}
+
+\subsubsection*{25. Temporal Relational Ranking for Stock Prediction (2019)}
+\begin{itemize}
+    \item \textbf{1. Author:} F. Feng et al.
+    \item \textbf{2. Source:} CIKM
+    \item \textbf{3. Problem Statement:} Absolute price prediction is less useful than relative ranking (i.e., knowing Stock A will outperform Stock B is more valuable than knowing Stock A's exact price).
+    \item \textbf{4. Solution:} Introduced a 'Relational Ranking' module that learns the relative performance order of stocks within a sector using Graph Neural Networks (GNN) and LSTMs.
+    \item \textbf{5. Limitations:} Ignores unstructured data (News/Sentiment). Heavily dependent on the pre-defined sector definitions which may be outdated.
+\end{itemize}
+
+\section{Comparative Analysis}
+\begin{table*}[htbp]
+\caption{Comprehensive Comparison of Surveyor Papers vs. Proposed Model}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{|p{0.5cm}|p{2.5cm}|p{2.5cm}|p{3cm}|p{4cm}|p{3cm}|}
+\hline
+\textbf{ID} & \textbf{Model/Year} & \textbf{Data Used} & \textbf{Architecture} & \textbf{Critical Limitation Identified} & \textbf{Our Improvement} \\
+\hline
+1 & Hoseinzade '19 \cite{b42} & Numerical & CNNpred (2D-CNN) & Feature spatial misalignment. & Temporal Conv Net (1D) \\
+2 & Fischer '18 \cite{b14} & Price Only & LSTM Ensemble & Financially naive, Black box. & Multimodal Inputs \\
+3 & Roondiwala '17 \cite{b26} & Price (NIFTY) & Single LSTM & Shallow architecture, prone to overfitting. & Deep Residual TCN \\
+4 & Chen '15 \cite{b27} & Price + Tech & LSTM + Indicators & Static concatenation, no dynamic weighting. & Adaptive Fusion Gate \\
+5 & Stock2Vec '20 \cite{b3} & Price symbols & TCN + Embedding & No Semantic understanding of News. & DistilBERT Branch \\
+6 & Chen '18 \cite{b28} & Image (GAF) & 2D-CNN & Lossy conversion of float to pixels. & Raw Time-series TCN \\
+7 & Borovykh '17 \cite{b29} & Numerical & CNN (WaveNet) & Struggles with non-stationarity. & Regime-aware Encoding \\
+8 & Shi '25 \cite{b2} & Index Data & TCN-LSTM-GA & Computationally prohibitive (GA). & Fixed Light Arch \\
+9 & Bai '18 \cite{b30} & Generic Seq & TCN & Generic architecture, not tuned. & Financial Domain Tuning \\
+10 & Vaswani '17 \cite{b12} & Text & Transformer & Requires massive data, $O(N^2)$ complexity. & Local TCN + Text Transformer \\
+11 & Li '19 \cite{b31} & OHLC & Multi-Head Attn & Overfits on small datasets. & Regularized TCN \\
+12 & Qin '17 \cite{b32} & Numerical & DA-RNN & Dual Attention is slow. & Fast Inference TCN \\
+13 & Ding '15 \cite{b33} & News Events & Tensor Net + CNN & Limited to pre-defined event classes. & Open-domain BERT \\
+14 & Lim '21 \cite{b34} & Hybrid & TFT & Extremely heavy architecture. & Lightweight Modular DAG \\
+15 & Biswas '25 \cite{b1} & Num + Risk & Dual TCN & No explicit volatility model. & \textbf{Risk-Aware Head} \\
+16 & Deng '19 \cite{b4} & KG + Price & KG-TCN & Requires unavailable Knowledge Graph. & Latent Relation Learning \\
+17 & Li '22 \cite{b5} & News & DistilBERT & Ignoring Technicals (Price). & Hybrid Fusion \\
+18 & Mohan '19 \cite{b35} & Price + News & LSTM + GloVe & GloVe vectors are static. & Contextual DistilBERT \\
+19 & Vargas '17 \cite{b36} & Text + Price & CNN-Text & CNN misses long-range dependencies. & Transformer (Self-Attention) \\
+20 & Zhang '21 \cite{b37} & Price & Cost-Sensitive & High risk taking for marginal profit. & Risk-Aware Dual Head \\
+21 & Yang '20 \cite{b43} & Price & DRL Ensemble & High complexity, tough to train. & Supervised Regression \\
+22 & Xiong '18 \cite{b39} & Price & Deep RL & Unstable training, hard to converge. & Supervised Regression \\
+23 & Gupta '23 \cite{b7} & Price & XAI-LSTM & Post-hoc explainability only. & Intrinsic Gating XAI \\
+24 & Sawhney '20 \cite{b40} & Price & HAN (Crisis) & Classification only (No price forecast). & Dual-Output Regression \\
+25 & Feng '19 \cite{b41} & Relational & GNN + LSTM & Ignores Text/Sentiment data. & Multimodal (Text+Price) \\
+\hline
+\textbf{**} & \textbf{Proposed} & \textbf{All 6 Types} & \textbf{TCN-Trans-MLP} & \textbf{N/A} & \textbf{Holistic Solution} \\
+\hline
+\end{tabular}}
+\label{tab:comparison}
+\end{center}
+\end{table*}
+
+\clearpage
+
+\begin{thebibliography}{00}
+
+\bibitem{b42} E. Hoseinzade and S. Haratizadeh, "CNNpred: CNN-based stock market prediction using a diverse set of variables," \textit{Expert Systems with Applications}, 2019.
+\bibitem{b14} T. Fischer and C. Krauss, "Deep learning with long short-term memory networks for financial market predictions," \textit{European Journal of Operational Research}, 2018.
+\bibitem{b26} A. Roondiwala, H. Patel, and S. Varma, "Predicting Stock Prices Using LSTM," \textit{IJSRCSEIT}, 2017.
+\bibitem{b27} K. Chen, Y. Zhou, and F. Dai, "A LSTM-based method for stock returns prediction: A case study of China stock market," \textit{IEEE Big Data}, 2015.
+\bibitem{b3} X. Wang, Y. Wang, B. Weng, and A. Vinel, "Stock2Vec: A Hybrid Deep Learning Framework for Stock Market Prediction," \textit{arXiv}, 2020.
+\bibitem{b28} J. Chen and K. He, "Stock Prediction Using Convolutional Neural Network," \textit{IOP Conf. Series}, 2018.
+\bibitem{b29} A. Borovykh, C. Bohte, and C. W. Oosterlee, "Conditional Time Series Forecasting with Convolutional Neural Networks," \textit{arXiv}, 2017.
+\bibitem{b2} Z. Shi, O. Ibrahim, and H. Hashim, "Stock Index Prediction Using TCN and LSTM Optimized by Genetic Algorithm," \textit{JoWUA}, 2025.
+\bibitem{b30} S. Bai, J. Z. Kolter, and V. Koltun, "An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling," \textit{arXiv}, 2018.
+\bibitem{b12} A. Vaswani et al., "Attention Is All You Need," \textit{NeurIPS}, 2017.
+\bibitem{b31} Y. Li, S. Zhu, and J. Wu, "Multi-Head Attention for Stock Forecasting," \textit{IEEE Access}, 2019.
+\bibitem{b32} Y. Qin et al., "A Dual-Stage Attention-Based Recurrent Neural Network for Time Series Prediction," \textit{IJCAI}, 2017.
+\bibitem{b33} X. Ding et al., "Deep Learning for Event-Driven Stock Prediction," \textit{IJCAI}, 2015.
+\bibitem{b34} B. Lim et al., "Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting," \textit{Int. J. Forecast.}, 2021.
+\bibitem{b1} A. K. Biswas et al., "A Dual Output Temporal Convolutional Network with Attention Architecture," \textit{IEEE Access}, 2025.
+\bibitem{b4} S. Deng et al., "Knowledge-Driven Stock Trend Prediction and Explanation via Temporal Convolutional Network," \textit{WWW}, 2019.
+\bibitem{b5} J. Li et al., "Sentimental Analysis on Financial News for Stock Price Prediction using DistilBERT," \textit{IEEE TCSS}, 2022.
+\bibitem{b35} S. Mohan et al., "Stock Price Prediction Using News Sentiment Analysis," \textit{IEEE Big Data Services}, 2019.
+\bibitem{b36} M. R. Vargas, B. S. L. P. de Lima, and A. G. Evsukoff, "Deep learning for stock market prediction from financial news articles," \textit{IEEE CIDM}, 2017.
+\bibitem{b37} Z. Zhang et al., "Cost-Sensitive Learning for Financial Time Series," \textit{Pattern Recognition}, 2021.
+\bibitem{b43} H. Yang, X. Liu, S. Zhong, and A. Walid, "Deep Reinforcement Learning for Automated Stock Trading: An Ensemble Strategy," \textit{NeurIPS}, 2020.
+\bibitem{b39} Z. Xiong et al., "Deep Reinforcement Learning for Stock Parameter Prediction," \textit{NeurIPS}, 2018.
+\bibitem{b7} R. Gupta and M. Chen, "Explainable AI in Financial Markets: Trust and Transparency," \textit{J. Fin. Data Sci.}, 2023.
+\bibitem{b40} R. Sawhney et al., "Deep Attentive Learning for Stock Market Crisis Prediction," \textit{IJCAI}, 2020.
+\bibitem{b41} F. Feng et al., "Temporal Relational Ranking for Stock Prediction," \textit{ACM CIKM}, 2019.
+
+\end{document}
