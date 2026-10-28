@@ -19,7 +19,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         try {
-            const t = localStorage.getItem('theme') as 'dark' | 'light' | null;
+            const q = new URLSearchParams(window.location.search).get('theme');
+            const t = (q === 'light' || q === 'dark' ? q : localStorage.getItem('theme')) as 'dark' | 'light' | null;
             if (t) setTheme(t);
         } catch {}
     }, []);
@@ -31,25 +32,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return (
         <div className="min-h-screen flex flex-col">
             <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
-                <div className="max-w-[1400px] mx-auto px-4 h-14 flex items-center gap-6">
-                    <div className="flex items-center gap-2 font-semibold tracking-tight">
-                        <span className="w-2 h-2 rounded-full bg-accent" /> NIFTY<span className="text-mute font-normal">Pre-Market</span>
+                <div className="max-w-[1400px] mx-auto px-3 sm:px-4 h-14 flex items-center gap-2 sm:gap-6">
+                    <div className="flex items-center gap-2 font-semibold tracking-tight shrink-0">
+                        <span className="w-2 h-2 rounded-full bg-accent" /> NIFTY<span className="text-mute font-normal hidden md:inline">Pre-Market</span>
                     </div>
-                    <nav className="flex gap-1 overflow-x-auto">
+                    <nav aria-label="Primary" className="flex gap-1 overflow-x-auto min-w-0 flex-1 [scrollbar-width:none]">
                         {NAV.map(({ href, label, icon: Icon }) => {
                             const active = path === href;
                             return (
                                 <Link key={href} href={href}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm whitespace-nowrap transition-colors ${active ? 'bg-raised text-ink' : 'text-mute hover:text-ink'}`}>
-                                    <Icon size={15} /> {label}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={`flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-md text-sm whitespace-nowrap transition-colors ${active ? 'bg-raised text-ink' : 'text-mute hover:text-ink'}`}>
+                                    <Icon size={15} /> <span className={active ? '' : 'hidden sm:inline'}>{label}</span>
                                 </Link>
                             );
                         })}
                     </nav>
-                    <div className="ml-auto flex items-center gap-4">
+                    <div className="ml-auto flex items-center gap-2 sm:gap-4 shrink-0">
                         {q && (
-                            <div className="hidden sm:flex items-baseline gap-2 num text-sm" title={q.source}>
-                                <span className="text-mute text-xs">NIFTY 50</span>
+                            <div className="flex items-baseline gap-1.5 sm:gap-2 num text-xs sm:text-sm" title={q.source}>
+                                <span className="text-mute text-xs hidden sm:inline">NIFTY 50</span>
                                 <span className="font-semibold">{fmt.pts(q.price, 2)}</span>
                                 <span className={tone(q.change_pct)}>{fmt.pct(q.change_pct)}</span>
                             </div>
@@ -61,7 +63,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     </div>
                 </div>
             </header>
-            <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 py-6">{children}</main>
+            <main className="flex-1 min-w-0 max-w-[1400px] w-full mx-auto px-3 sm:px-4 py-5 sm:py-6">{children}</main>
             <footer className="border-t border-line text-xs text-mute py-4 px-4 text-center">
                 Research project. Not investment advice. Forecasts are probabilistic and can be wrong; trade only what you can afford to lose.
             </footer>

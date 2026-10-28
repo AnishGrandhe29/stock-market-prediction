@@ -90,7 +90,7 @@ export default function Performance() {
                     <ResponsiveContainer>
                         <LineChart data={data.equity}>
                             <CartesianGrid stroke="rgb(var(--line))" vertical={false} />
-                            <XAxis dataKey="date" {...axis} minTickGap={60} tickFormatter={(d) => d.slice(0, 4)} /><YAxis scale="log" domain={['auto', 'auto']} {...axis} tickFormatter={(v) => v.toFixed(1) + 'x'} />
+                            <XAxis dataKey="date" {...axis} ticks={data.equity.filter((r, i, a) => i === 0 || r.date.slice(0, 4) !== a[i - 1].date.slice(0, 4)).map((r) => r.date)} tickFormatter={(d) => d.slice(0, 4)} /><YAxis scale="log" domain={['auto', 'auto']} {...axis} tickFormatter={(v) => v.toFixed(1) + 'x'} />
                             <Tooltip {...tip} formatter={(v: number) => v.toFixed(2) + 'x'} /><Legend />
                             <Line isAnimationActive={false} dataKey="model_pre_open" name="Model (pre-open signal)" stroke="rgb(var(--accent))" dot={false} strokeWidth={2} />
                             <Line isAnimationActive={false} dataKey="model_post_open" name="Model (post-open signal)" stroke="rgb(var(--up))" dot={false} strokeWidth={2} />

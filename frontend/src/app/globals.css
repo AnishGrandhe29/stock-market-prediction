@@ -30,6 +30,25 @@
 }
 html {
     color-scheme: dark;
+    scroll-behavior: smooth;
+}
+body {
+    overflow-x: hidden;
+}
+.grid > * {
+    min-width: 0;
+}
+:focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
 }
 html[data-theme='light'] {
     color-scheme: light;

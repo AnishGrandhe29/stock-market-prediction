@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, Newspaper, RefreshCw, ShieldCheck } from 'lucide-react';
 import { fmt, Forecast, News, PostOpen, tone, useApi } from '@/lib/api';
-import { Badge, Card, ErrorBox, ProbBar, Skeleton, Stat } from '@/components/ui';
+import { Badge, Card, ErrorBox, InfoTip, ProbBar, RangeStrip, Skeleton, Stat } from '@/components/ui';
 
 const regimeKind = (l: string) => (l === 'Uptrend' ? 'up' : l === 'Downtrend' || l.startsWith('High') ? 'down' : 'warn');
 
@@ -25,7 +25,7 @@ export default function Briefing() {
                 <div>
                     <div className="label">Pre-market briefing</div>
                     <h1 className="text-2xl font-semibold">{fmt.date(f.target_date)}</h1>
-                    <p className="text-xs text-mute mt-1">Built from data through the {fmt.date(f.as_of)} close and the latest global closes. Model trained through {f.model.trained_through}.</p>
+                    <p className="text-xs text-mute mt-1">Built from data through the {fmt.date(f.as_of)} close and the latest global closes. Model trained through {f.model.trained_through}. Generated {new Date(f.generated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} IST; refreshes every 5 minutes.</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Badge kind={regimeKind(f.regime.label) as any}>{f.regime.label}</Badge>
@@ -34,8 +34,10 @@ export default function Briefing() {
                 </div>
             </div>
 
+            <Verdict f={f} />
+
             <div className="grid gap-4 lg:grid-cols-3">
-                <Card title="Predicted open">
+                <Card title={<>Predicted open<InfoTip text="Previous close x (1 + expected gap). The model's strongest output: the overnight US move explains most of it." /></>}>
                     <div className="flex items-baseline gap-3">
                         <span className="num text-4xl font-semibold">{fmt.pts(f.predicted_open, 0)}</span>
                         <span className={`num text-lg ${tone(f.gap.pts)}`}>{fmt.signed(f.gap.pts, 0)} ({fmt.pct(f.gap.pct)})</span>
@@ -46,10 +48,10 @@ export default function Briefing() {
                     </div>
                     <div className="mt-4 text-xs text-mute">80% interval</div>
                     <div className="num text-sm">{fmt.pts(f.gap.lo_open)} <span className="text-mute">to</span> {fmt.pts(f.gap.hi_open)}</div>
-                    <div className="mt-3 text-xs text-mute">Previous close <span className="num text-ink">{fmt.pts(f.prev_close, 2)}</span></div>
+                    <RangeStrip prev={f.prev_close} open={f.predicted_open} openLo={f.gap.lo_open} openHi={f.gap.hi_open} dayLo={f.range.exp_low} dayHi={f.range.exp_high} />
                 </Card>
 
-                <Card title="Day direction (close vs previous close)">
+                <Card title={<>Day direction<InfoTip text="Probability that the close ends above the previous close. It includes the gap, so it is partly driven by it. Confidence below 56% had no proven edge." /></>}>
                     <div className="flex items-center justify-between mb-3">
                         <span className={`text-2xl font-semibold ${bullish ? 'text-up' : 'text-down'}`}>{d.label}</span>
                         <Badge kind={d.confidence >= d.edge_threshold ? 'accent' : 'neutral'}>
@@ -68,7 +70,7 @@ export default function Briefing() {
                     </p>
                 </Card>
 
-                <Card title="Expected day range">
+                <Card title={<>Expected day range<InfoTip text="Expected high minus low for the day, from a volatility model. Use it to size stops and judge whether a move is unusual." /></>}>
                     <div className="num text-4xl font-semibold">{fmt.pts(f.range.pts)} <span className="text-base text-mute font-normal">pts</span></div>
                     <div className="text-xs text-mute mt-1">{fmt.pct(f.range.pct, 2, false)} of price (high minus low)</div>
                     <div className="mt-4 grid grid-cols-2 gap-3">
@@ -85,7 +87,7 @@ export default function Briefing() {
             </div>
 
             <div className="grid gap-4 lg:grid-cols-3">
-                <Card title="Why this gap? Top drivers (basis points)" className="lg:col-span-2">
+                <Card title={<>Why this gap? Top drivers (basis points)<InfoTip text="Exact additive contributions of each input to the expected gap in the linear model. Green pushes the open higher, red lower." /></>} className="lg:col-span-2">
                     <div className="h-72">
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={f.drivers} layout="vertical" margin={{ left: 10, right: 20 }}>
@@ -180,12 +182,15 @@ function Ladder({ f }: { f: Forecast }) {
     ].sort((a, b) => b.v - a.v);
     const color = (k: string) => (k === 'res' ? 'text-down' : k === 'sup' ? 'text-up' : k === 'open' ? 'text-accent' : k === 'rng' ? 'text-warn' : 'text-ink');
     return (
-        <Card title="Key levels">
+        <Card title={<>Key levels<InfoTip text="Pivot points from the previous session. The grey number is the distance in points from the predicted open." /></>}>
             <ul className="divide-y divide-line">
                 {rows.map((r) => (
                     <li key={r.label} className={`flex justify-between py-1.5 text-sm ${r.kind === 'open' ? 'bg-accent/10 -mx-2 px-2 rounded' : ''}`}>
                         <span className={color(r.kind)}>{r.label}</span>
-                        <span className="num">{fmt.pts(r.v)}</span>
+                        <span className="flex items-baseline gap-3">
+                            <span className="num text-xs text-mute w-14 text-right">{r.kind === 'open' ? '' : fmt.signed(r.v - f.predicted_open)}</span>
+                            <span className="num w-16 text-right">{fmt.pts(r.v)}</span>
+                        </span>
                     </li>
                 ))}
             </ul>
@@ -246,5 +251,37 @@ function NewsPanel() {
                 </>
             )}
         </Card>
+    );
+}
+
+function Verdict({ f }: { f: Forecast }) {
+    const p = f.plan, d = f.direction;
+    const trade = p.side != null;
+    const gapUp = f.gap.pct > 0.0012, gapDown = f.gap.pct < -0.0012;
+    const summary = trade
+        ? `${p.side === 'LONG' ? 'Long' : 'Short'} bias at ${(p.confidence * 100).toFixed(0)}% confidence. Expect an open near ${fmt.pts(f.predicted_open)}; respect the stop at ${fmt.pts(p.stop!)}.`
+        : `Expect ${gapUp ? 'a gap-up' : gapDown ? 'a gap-down' : 'a flat open'} near ${fmt.pts(f.predicted_open)}, but day direction (${(d.confidence * 100).toFixed(0)}%) is below the ${(d.edge_threshold * 100).toFixed(0)}% level where the model showed an edge. Wait for the open.`;
+    const cell = 'rounded-lg bg-raised px-4 py-3';
+    return (
+        <section aria-label="Summary" className="card p-4 sm:p-5">
+            <div className="grid gap-3 sm:grid-cols-3">
+                <div className={cell}>
+                    <div className="label">Opening bias</div>
+                    <div className={`text-xl font-semibold ${gapUp ? 'text-up' : gapDown ? 'text-down' : 'text-mute'}`}>{f.gap.bucket}</div>
+                    <div className="num text-xs text-mute">{fmt.signed(f.gap.pts, 0)} pts · {(f.gap.p_gap_up * 100).toFixed(0)}% chance above prev close</div>
+                </div>
+                <div className={cell}>
+                    <div className="label">Day bias</div>
+                    <div className={`text-xl font-semibold ${d.p_up >= 0.5 ? 'text-up' : 'text-down'}`}>{d.label} <span className="num text-sm text-mute font-normal">{(d.confidence * 100).toFixed(0)}%</span></div>
+                    <div className="text-xs text-mute">{d.confidence >= d.edge_threshold ? 'Clears the validated edge level' : 'Below the validated edge level'}</div>
+                </div>
+                <div className={cell}>
+                    <div className="label">Action</div>
+                    <div className={`text-xl font-semibold ${!trade ? 'text-warn' : p.side === 'LONG' ? 'text-up' : 'text-down'}`}>{p.action}</div>
+                    <div className="text-xs text-mute">{trade ? 'Risk-managed plan below' : 'No tradable edge right now'}</div>
+                </div>
+            </div>
+            <p className="text-sm mt-3">{summary}</p>
+        </section>
     );
 }
