@@ -50,3 +50,13 @@ logs/
 build/
 dist/
 *.egg-info/
+
+# Revamp v2 artifacts
+data/cache/
+data/*.db
+models/*.csv
+models/*.pkl
+frontend/tsconfig.tsbuildinfo
+node_modules/
+__pycache__/
+*.pyc

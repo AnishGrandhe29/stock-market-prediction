@@ -1,56 +1,69 @@
-# 🚀 NIFTY AI: Pre-Market Intelligence System
+# NIFTY 50 Pre-Market Terminal (v2)
 
-**Predicting the future of the Indian Stock Market with Multimodal Deep Learning.**
+A probabilistic pre-market forecasting system for the NIFTY 50. Before the 09:15 IST open it answers four things a trader needs:
 
----
+1. **Where will NIFTY open?** Predicted open and gap with an 80% interval.
+2. **Which way will the day close?** Calibrated probability, with the model's real historical hit-rate at that confidence.
+3. **How far will it move?** Expected high/low and range, plus pivots and a regime read.
+4. **Is there a trade?** A gated plan (entry, stop, targets, position size) that says **NO TRADE** unless confidence clears a validated threshold.
 
-## 🌟 The "Big Idea"
-Have you ever wondered why the Indian stock market (NIFTY 50) suddenly jumps up or crashes down exactly at 9:15 AM when it opens? 
+At 09:15 you can enter the real opening price and get an updated intraday call.
 
-This project is a **professional-grade AI dashboard** designed to answer that question. It acts as a "Pre-Market Intelligence" tool that analyzes global signals, news, and complex mathematical patterns to predict exactly how the market will open and move during the day.
+## Run
 
----
+```bat
+run.bat
+```
 
-## 🧠 How it Works (In Simple Terms)
-Imagine you have four different experts in a room, and they all need to agree on a stock market prediction:
+or manually:
 
-1.  **The Historian (Temporal AI)**: Looks at the last 60 days of price charts to find repeating patterns.
-2.  **The Mathematician (Technical AI)**: Calculates complex formulas (RSI, MACD, etc.) to see if the market is "overheated" or "undersold."
-3.  **The Networker (Graph AI)**: Understands how big companies like Reliance or HDFC Bank affect each other.
-4.  **The Night Watchman (GIFT NIFTY AI)**: This is the most important part. It watches the **GIFT NIFTY** (an international version of Nifty) which trades while India sleeps. If GIFT NIFTY goes up at 4 AM, our AI knows the Indian market will likely open higher at 9:15 AM.
+```bash
+pip install -r backend/requirements.txt
+python backend/train.py                              # downloads data, walk-forward evaluation, fits model (~3 min)
+python -m uvicorn api:app --app-dir backend --port 8000
+cd frontend && npm install && npm run dev            # http://localhost:3000
+python -m pytest backend/tests                       # look-ahead leakage tests
+```
 
-Our **Adaptive AI (ACMI++)** acts as the moderator, listening to all four experts and deciding who is the most trustworthy at any given moment.
+## Architecture
 
----
+```
+backend/engine/
+  data.py       Yahoo Finance download + local cache (14 series, 2008->today)
+  features.py   leakage-safe features (inputs for day t end before the t open)
+  models.py     ridge + boosting gap model, quantile intervals, direction + range heads
+  evaluate.py   expanding-window walk-forward, baselines, calibration, after-cost backtest
+  levels.py     pivots, regime, gated trade plan
+  sentiment.py  RSS news sentiment (context only)
+  store.py      SQLite log of every forecast, scored after the session
+  service.py    builds the live briefing
+backend/api.py  FastAPI (/api/forecast, /post-open, /evaluation, /track-record, ...)
+frontend/       Next.js 14 + Tailwind + lightweight-charts + recharts
+```
 
-## ✨ Key Features
-*   **🔮 The Opening Signal**: Shows you the "predicted gap"—exactly how many points the market is likely to gain or lose before it even opens.
-*   **📊 Live Professional Charts**: A fully interactive TradingView terminal with drawing tools, indicators, and real-time prices.
-*   **🛡️ Confidence Gauge**: The AI tells you how sure it is (e.g., "92% Confidence"). If confidence is low, it warns you to stay cautious.
-*   **🔍 Explainable AI (XAI)**: We don't just give you a number. The "XAI Insights" page explains the **"Why"** behind every prediction.
-*   **📰 News Sentiment**: Automatically scans headlines from Google News and Moneycontrol to see if the world is feeling "Fearful" or "Greedy."
+## Honest results (walk-forward, 2013-2026, 3,366 test days)
 
----
+| Metric | Result | Reference |
+|---|---|---|
+| Opening-gap direction | **73.2%** | US-futures beta baseline 72.9% |
+| Gap MAE | 31.8 bps | zero-gap guess 39.2 bps |
+| Day direction, confidence >= 60% | 67.0% (on 39% of days) | overall 59.8%, base rate 53.4% |
+| Intraday direction after open | 52.4% | ~coin flip: no reliable edge |
+| 80% gap interval coverage | 73.7% | slightly over-confident |
 
-## 🛠️ The Tech Stack
-*   **Frontend**: Next.js (A fast, modern web dashboard).
-*   **Backend**: FastAPI (A high-speed engine that handles data and calculations).
-*   **AI Engine**: PyTorch (The same technology used by companies like Meta and Tesla).
-*   **Data Sources**: Real-time data from NSE India, Yahoo Finance, and Global RSS Feeds.
+Most of the predictability is the overnight global move; the model adds a small, real edge over a simple baseline. Intraday direction is not predictable with these inputs, and the system says so rather than forcing a signal. Full tables and charts are on the **Performance** page; regenerate any time with `python backend/train.py`.
 
----
+## What changed from v1
 
-## 🚦 Quick Start
-1.  **Setup the Engine**: Go to the `/backend` folder, install requirements, and run the FastAPI server.
-2.  **Setup the Dashboard**: Go to the `/frontend` folder and run `npm run dev`.
-3.  **Load the Data**: Run the `populate_real_data.py` script in the backend to seed the system with 10 years of market history.
-4.  **View it**: Open `http://localhost:3000` in your browser.
+- Replaced the unvalidated multimodal "ACMI++" network and its US-stock checkpoint (48-51% accuracy, a coin flip) with a leakage-safe pipeline validated against baselines.
+- Removed the manual prediction-overwrite endpoint/script, output clamping and formula-derived "probabilities".
+- Dropped auth, Redis, user/watchlist/alert pages and the 10k-line legacy backend that were not part of forecasting.
+- New trading-terminal UI: briefing, chart with forecast levels, performance, methodology.
+- Reproducible: no hard-coded paths, one-command run, look-ahead tests.
 
----
+## Limitations
 
-## 📄 License
-This project was created for academic and research purposes in the field of Financial Engineering and Artificial Intelligence.
-
----
-
-**Disclaimer**: *This is an AI-powered research project. Stock market trading involves significant risk. Always consult a financial advisor before making investment decisions.*
+- "GIFT Nifty" has no free data feed; S&P futures and other global closes are the overnight proxy. A real GIFT Nifty feed is the best next upgrade.
+- Index open prices from Yahoo may differ from the official first tick; backtest figures are indicative.
+- Accuracy has softened since 2024; monitor the live track record.
+- Research project, not investment advice.
