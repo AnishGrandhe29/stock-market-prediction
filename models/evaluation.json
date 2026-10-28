@@ -12,6 +12,13 @@
         "corr": null
       },
       {
+        "model": "Always gap-up baseline",
+        "mae_bps": null,
+        "rmse_bps": null,
+        "directional_acc": 0.6601307189542484,
+        "corr": null
+      },
+      {
         "model": "US-futures beta baseline",
         "mae_bps": 33.02516391922829,
         "rmse_bps": 56.59560456371536,
@@ -40,6 +47,12 @@
         "corr": 0.4582603954312787
       }
     ],
+    "gap_big_moves": {
+      "n": 1514,
+      "model_dir_acc": 0.8130779392338177,
+      "always_up_acc": 0.6875825627476883,
+      "threshold_bps": 30
+    },
     "gap_interval_coverage_80": 0.7373737373737373,
     "cc_interval_coverage_80": 0.8128342245989305,
     "cc_direction": {

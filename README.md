@@ -45,7 +45,7 @@ frontend/       Next.js 14 + Tailwind + lightweight-charts + recharts
 
 | Metric | Result | Reference |
 |---|---|---|
-| Opening-gap direction | **73.2%** | US-futures beta baseline 72.9% |
+| Opening-gap direction | **73.2%** | always-gap-up 66.0%, US-futures beta baseline 72.9%; on gaps > 30 bps: 81.3% vs 68.8% |
 | Gap MAE | 31.8 bps | zero-gap guess 39.2 bps |
 | Day direction, confidence >= 60% | 67.0% (on 39% of days) | overall 59.8%, base rate 53.4% |
 | Intraday direction after open | 52.4% | ~coin flip: no reliable edge |

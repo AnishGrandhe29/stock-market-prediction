@@ -16,6 +16,7 @@ export default function Performance() {
     const bt = data.report.backtest;
     const prod = m.gap.find((g) => g.model.startsWith('Ensemble'))!;
     const base = m.gap.find((g) => g.model.startsWith('US-futures'))!;
+    const alwaysUp = m.gap.find((g) => g.model.startsWith('Always'))!;
     const zero = m.gap[0];
     const scored = (track ?? []).filter((t) => t.gap_correct != null);
 
@@ -30,8 +31,8 @@ export default function Performance() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-4">
-                <Card><Stat label="Gap direction accuracy" value={pc(prod.directional_acc)} sub={`US-futures baseline ${pc(base.directional_acc)}`} tone="text-up" /></Card>
-                <Card><Stat label="Gap error (MAE)" value={`${prod.mae_bps.toFixed(1)} bps`} sub={`Zero-gap guess ${zero.mae_bps.toFixed(1)} bps`} /></Card>
+                <Card><Stat label="Gap direction accuracy" value={pc(prod.directional_acc)} sub={`Always-gap-up ${pc(alwaysUp.directional_acc)} · US-futures baseline ${pc(base.directional_acc)}`} tone="text-up" /></Card>
+                <Card><Stat label="Gap error (MAE)" value={`${prod.mae_bps!.toFixed(1)} bps`} sub={`Zero-gap guess ${zero.mae_bps!.toFixed(1)} bps`} /></Card>
                 <Card><Stat label="Day direction (conf ≥ 60%)" value={pc(m.cc_direction['acc_when_conf_0.6'])} sub={`on ${pc(m.cc_direction['share_of_days_conf_0.6'], 0)} of days · overall ${pc(m.cc_direction.accuracy)}`} /></Card>
                 <Card><Stat label="Intraday after open" value={pc(m.intraday_direction_postopen.accuracy)} sub={`Coin-flip level (base rate ${pc(m.intraday_direction_postopen.base_rate_up)}). No reliable edge.`} tone="text-warn" /></Card>
             </div>
@@ -43,14 +44,14 @@ export default function Performance() {
                         <tbody className="num">
                             {m.gap.map((g) => (
                                 <tr key={g.model} className={`border-t border-line ${g.model.startsWith('Ensemble') ? 'text-accent font-semibold' : ''}`}>
-                                    <td className="py-2 font-sans">{g.model}</td><td>{g.mae_bps.toFixed(1)}</td><td>{g.rmse_bps.toFixed(1)}</td>
+                                    <td className="py-2 font-sans">{g.model}</td><td>{g.mae_bps == null ? '—' : g.mae_bps.toFixed(1)}</td><td>{g.rmse_bps == null ? '—' : g.rmse_bps.toFixed(1)}</td>
                                     <td>{pc(g.directional_acc)}</td><td>{g.corr == null ? '—' : g.corr.toFixed(3)}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
                 </div>
-                <p className="text-xs text-mute mt-3">80% prediction intervals contain the realised gap {pc(m.gap_interval_coverage_80)} of the time (target 80%). The edge over the simple US-futures baseline is small; most of the predictability is the overnight global move.</p>
+                <p className="text-xs text-mute mt-3">80% prediction intervals contain the realised gap {pc(m.gap_interval_coverage_80)} of the time (target 80%). About 66% of NIFTY gaps are positive, so always guessing gap-up already scores 66%. On gaps larger than 30 bps the model is right {pc(m.gap_big_moves.model_dir_acc)} of the time vs {pc(m.gap_big_moves.always_up_acc)} for always-up. The edge over the simple US-futures baseline is small; most of the predictability is the overnight global move.</p>
             </Card>
 
             <div className="grid gap-4 lg:grid-cols-2">

@@ -65,11 +65,16 @@ def metrics(r: pd.DataFrame) -> dict:
     out["gap"] = [
         {"model": "Zero-gap baseline", "mae_bps": float(a.abs().mean() * 1e4),
          "rmse_bps": float(np.sqrt((a ** 2).mean()) * 1e4), "directional_acc": None, "corr": None},
+        {"model": "Always gap-up baseline", "mae_bps": None, "rmse_bps": None,
+         "directional_acc": float((a > 0).mean()), "corr": None},
         _reg("US-futures beta baseline", r["gap_baseline_us"], a),
         _reg("Ridge", r["gap_ridge"], a),
         _reg("Gradient boosting", r["gap_hgb"], a),
         _reg("Ensemble (production)", r["gap"], a),
     ]
+    big = a.abs() > 0.003
+    out["gap_big_moves"] = {"n": int(big.sum()), "model_dir_acc": _da(r["gap"][big], a[big]),
+                            "always_up_acc": float((a[big] > 0).mean()), "threshold_bps": 30}
     out["gap_interval_coverage_80"] = float(((a >= r["gap_lo"]) & (a <= r["gap_hi"])).mean())
     out["cc_interval_coverage_80"] = float(((r["cc_act"] >= r["cc_lo"]) & (r["cc_act"] <= r["cc_hi"])).mean())
 

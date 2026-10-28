@@ -19,11 +19,11 @@ export type Quote = { price: number; prev_close: number; change_pct: number; tim
 export type Candle = { time: string; open: number; high: number; low: number; close: number };
 export type News = { score: number; label: string; n: number; n_pos: number; n_neg: number; headlines: { title: string; source: string; published: string; link: string; score: number }[] };
 export type PostOpen = { open: number; prev_close: number; actual_gap_pct: number; predicted_gap_pct: number; gap_surprise_pct: number; p_intraday_up: number; confidence: number; call: string; expected_range_pts: number; exp_high: number; exp_low: number; note: string };
-export type Regs = { model: string; mae_bps: number; rmse_bps: number; directional_acc: number | null; corr: number | null };
+export type Regs = { model: string; mae_bps: number | null; rmse_bps: number | null; directional_acc: number | null; corr: number | null };
 export type Evaluation = {
     report: {
         metrics: {
-            n_test_days: number; test_start: string; test_end: string; gap: Regs[]; gap_interval_coverage_80: number; cc_interval_coverage_80: number;
+            n_test_days: number; test_start: string; test_end: string; gap: Regs[]; gap_big_moves: { n: number; model_dir_acc: number; always_up_acc: number; threshold_bps: number }; gap_interval_coverage_80: number; cc_interval_coverage_80: number;
             cc_direction: Record<string, number>; intraday_direction_preopen: Record<string, number>; intraday_direction_postopen: Record<string, number>;
             range: { mae_bps_model: number; mae_bps_atr_baseline: number; corr_model: number };
             calibration_cc: { bin: string; n: number; predicted: number; realised: number }[];
