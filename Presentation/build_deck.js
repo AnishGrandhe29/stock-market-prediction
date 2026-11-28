@@ -13,6 +13,7 @@ const ROOT = path.resolve(__dirname, "..");
 const EV = JSON.parse(fs.readFileSync(path.join(ROOT, "models/evaluation.json"), "utf8"));
 const AB = JSON.parse(fs.readFileSync(path.join(ROOT, "models/ablation.json"), "utf8"));
 const FIG = path.join(ROOT, "Report_V2/figures");
+const SCR = path.join(__dirname, "screens"); // current UI screenshots
 const OUT = path.join(__dirname, "NIFTY_Premarket_Terminal.pptx");
 const M = EV.metrics;
 const pc = (x, d = 1) => (x * 100).toFixed(d) + "%";
@@ -397,35 +398,58 @@ function newSlide(layout, section, title, notes) {
     ], { x: 7.13, y: 2.4, w: 5.35, h: 4.0, fontSize: 17 });
   }
 
-  // 15 ── Live system
+  // 15 ── Simple view
   {
-    const s = newSlide("CONTENT", "System and wrap-up", "The terminal: pre-market briefing",
-      "This is the live briefing page. Predicted open with interval, day direction probability with the model's historical hit-rate at that confidence, expected range, a trade plan that currently says no trade, key levels, and the drivers behind the gap. A box lets the trader enter the real open at 09:15 for an updated call.");
-    s.addImage({ path: path.join(FIG, "ui_briefing_top.png"), x: MX, y: 1.5, w: 8.2, h: 8.2 * 880 / 1400, shadow: shadow(), objectName: "briefing screenshot" });
+    const s = newSlide("CONTENT", "System and wrap-up", "Simple view: four plain questions",
+      "The app opens in Simple view. One sentence gives the answer, then four cards answer the questions anyone would ask: where will it open, which way will it close, how much will it move, and should I trade. Below that it shows how the answer was reached and how reliable it is.");
+    s.addImage({ path: path.join(SCR, "simple_briefing.png"), x: MX, y: 1.5, w: 8.4, h: 8.4 * 1300 / 2880, shadow: shadow(), objectName: "simple view screenshot" });
     bullets(s, [
-      "Predicted open and 80% interval",
-      "Probability with its real hit-rate",
-      "Expected range, likely high and low",
-      "Gated trade plan and position sizing",
-      "Top drivers of the gap in basis points",
-      "09:15 update from the real open",
-    ], { x: 9.1, y: 1.6, w: 3.7, h: 4.6, fontSize: 16 });
+      "One-sentence answer at the top",
+      "Where will NIFTY open?",
+      "Which way will it close?",
+      "How much will it move?",
+      "Should I trade, or wait?",
+      "Switch to Detailed for the full trader view",
+    ], { x: 9.3, y: 1.6, w: 3.5, h: 4.8, fontSize: 16 });
   }
 
-  // 16 ── Chart UI
+  // 16 ── Accuracy grids
+  {
+    const s = newSlide("CONTENT", "System and wrap-up", "Accuracy anyone can read",
+      "Each square is one day out of 100 in the walk-forward test. Green: the opening direction was right on 73 of 100 days, versus 66 for always guessing up. Amber: when confident, the day direction was right on 67 of 100. Red: after 09:15 it is a coin flip, so the app never relies on it.");
+    s.addImage({ path: path.join(SCR, "simple_performance.png"), x: MX, y: 1.5, w: 7.9, h: 7.9 * 1800 / 2880, shadow: shadow(), objectName: "performance screenshot" });
+    bullets(s, [
+      "Each square = one day out of 100",
+      "Opening gap: 73 of 100 right (guessing up: 66)",
+      "Day direction: 67 of 100 when confident",
+      "After 09:15: a coin flip, so never used alone",
+    ], { x: 8.9, y: 1.6, w: 3.9, h: 4.8, fontSize: 16 });
+  }
+
+  // 17 ── Detailed view + hover card
+  {
+    const s = newSlide("CONTENT", "System and wrap-up", "Detailed view with hover explanations",
+      "The Detailed view is for active traders: key levels, the full trade plan with entry, stop, targets and a position-size calculator, and the 09:15 update. Every term has a hover card that explains it in plain words and shows what today's value means.");
+    s.addImage({ path: path.join(SCR, "detailed_briefing.png"), x: MX, y: 1.5, w: 7.6, h: 7.6 * 1800 / 2880, shadow: shadow(), objectName: "detailed view screenshot" });
+    s.addImage({ path: path.join(SCR, "hover_card.png"), x: 8.55, y: 1.5, w: 4.2, h: 4.2 * 840 / 1120, shadow: shadow(), objectName: "hover card screenshot" });
+    text(s, "Hover any term: what it means, and what today’s value means", { x: 8.55, y: 4.8, w: 4.2, h: 0.8, fontSize: 15, bold: true });
+    text(s, "Key levels, trade plan with stop and targets, position sizing and the 09:15 update", { x: 8.55, y: 5.55, w: 4.2, h: 0.8, fontSize: 14, color: C.accent5 });
+  }
+
+  // 18 ── Chart UI
   {
     const s = newSlide("CONTENT", "System and wrap-up", "Chart with forecast levels",
-      "The chart overlays the predicted open, the likely high and low, the pivots, and the stop and targets on the daily candles, so the trader sees the forecast in price context. The Performance page shows every figure from this talk, plus the live track record, so users can judge the model themselves.");
-    s.addImage({ path: path.join(FIG, "ui_chart.png"), x: MX, y: 1.6, w: 8.2, h: 8.2 * 800 / 1400, shadow: shadow(), objectName: "chart screenshot" });
+      "The chart overlays the predicted open, the likely high and low, the pivots, and the stop and targets on the daily candles. Each layer can be switched on or off, and the side panel explains every line.");
+    s.addImage({ path: path.join(SCR, "chart.png"), x: MX, y: 1.5, w: 8.4, h: 8.4 * 1720 / 2880, shadow: shadow(), objectName: "chart screenshot" });
     bullets(s, [
       "Predicted open and likely range as price lines",
       "Pivots R1 to S3 from the prior session",
       "Stop and targets when a plan is issued",
-      "Performance page repeats every number in this talk, plus the live track record",
-    ], { x: 9.1, y: 1.7, w: 3.7, h: 4.6, fontSize: 16 });
+      "Layers toggle on and off",
+    ], { x: 9.3, y: 1.6, w: 3.5, h: 4.8, fontSize: 16 });
   }
 
-  // 17 ── Conclusion
+  // 19 ── Conclusion
   {
     const s = newSlide("CONTENT", "System and wrap-up", "Conclusion and future work",
       "Summarise: a defensible, honest system. The overnight move predicts the gap, the model beats naive baselines by a modest margin, probabilities are calibrated, and the app refuses to trade without an edge. Future work: a real GIFT Nifty feed, a proper news model with point-in-time headlines, and a longer live track record.");
@@ -443,7 +467,7 @@ function newSlide(layout, section, title, notes) {
     });
   }
 
-  // 18 ── Q&A
+  // 20 ── Q&A
   {
     const s = newSlide("DARK", "System and wrap-up", null, "Thank the panel and open for questions. Offer a live demo of the dashboard.");
     text(s, "Thank you", { x: MX, y: 2.2, w: 12, h: 1.2, fontSize: 60, bold: true, color: C.background1, fontFace: THEME.headFontFace });
