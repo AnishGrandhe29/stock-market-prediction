@@ -4,18 +4,20 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Activity, BarChart3, BookOpen, CandlestickChart, Moon, Sun } from 'lucide-react';
 import { fmt, Quote, tone, useApi } from '@/lib/api';
+import { useMode } from '@/lib/mode';
 
 const NAV = [
     { href: '/', label: 'Briefing', icon: Activity },
     { href: '/chart', label: 'Chart & Levels', icon: CandlestickChart },
     { href: '/performance', label: 'Performance', icon: BarChart3 },
-    { href: '/methodology', label: 'Methodology', icon: BookOpen },
+    { href: '/methodology', label: 'How it works', icon: BookOpen },
 ];
 
 export default function Shell({ children }: { children: React.ReactNode }) {
     const path = usePathname();
     const [theme, setTheme] = useState<'dark' | 'light'>('dark');
     const { data: q } = useApi<Quote>('/api/quote', 60_000);
+    const { mode, setMode } = useMode();
 
     useEffect(() => {
         try {
@@ -49,8 +51,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                         })}
                     </nav>
                     <div className="ml-auto flex items-center gap-2 sm:gap-4 shrink-0">
+                        <div role="group" aria-label="View mode" className="inline-flex bg-raised rounded-lg p-0.5 text-xs sm:text-sm">
+                            {(['simple', 'detailed'] as const).map((m) => (
+                                <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+                                    className={`px-2.5 sm:px-3 py-1 rounded-md capitalize transition-colors ${mode === m ? 'bg-panel text-ink shadow-sm' : 'text-mute hover:text-ink'}`}>{m}</button>
+                            ))}
+                        </div>
                         {q && (
-                            <div className="flex items-baseline gap-1.5 sm:gap-2 num text-xs sm:text-sm" title={q.source}>
+                            <div className="hidden md:flex items-baseline gap-1.5 sm:gap-2 num text-xs sm:text-sm" title={q.source}>
                                 <span className="text-mute text-xs hidden sm:inline">NIFTY 50</span>
                                 <span className="font-semibold">{fmt.pts(q.price, 2)}</span>
                                 <span className={tone(q.change_pct)}>{fmt.pct(q.change_pct)}</span>

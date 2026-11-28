@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import Shell from '@/components/Shell';
+import { ModeProvider } from '@/lib/mode';
 
 export const metadata: Metadata = {
     title: 'NIFTY Pre-Market Terminal',
@@ -11,7 +12,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     return (
         <html lang="en" data-theme="dark">
             <body>
-                <Shell>{children}</Shell>
+                <ModeProvider>
+                    <Shell>{children}</Shell>
+                </ModeProvider>
             </body>
         </html>
     );

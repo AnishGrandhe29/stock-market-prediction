@@ -61,7 +61,13 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .card {
-    @apply bg-panel border border-line rounded-xl;
+    @apply bg-panel border border-line/70 rounded-2xl shadow-sm;
+}
+[id] {
+    scroll-margin-top: 5rem;
+}
+.term:target {
+    background: rgb(var(--accent) / 0.12);
 }
 .label {
     @apply text-[11px] uppercase tracking-wider text-mute font-medium;
