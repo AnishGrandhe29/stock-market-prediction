@@ -27,6 +27,50 @@ python -m pytest backend/tests                       # look-ahead leakage tests
 
 ## Architecture
 
+```mermaid
+flowchart TB
+    YF["Yahoo Finance<br/>14 daily series"]
+    DATA["data.py<br/>download + cache"]
+    FEAT["features.py<br/>pre-open data only"]
+
+    subgraph OFF["Offline training (train.py)"]
+        EVAL["evaluate.py<br/>walk-forward test"]
+        FIT["models.py<br/>fit forecaster"]
+        REP[("evaluation.json<br/>+ result CSVs")]
+        PKL[("forecaster.pkl")]
+        EVAL --> REP
+        FIT --> PKL
+    end
+
+    subgraph LIVE["Live backend"]
+        SVC["service.py<br/>builds briefing"]
+        LEV["levels.py<br/>trade plan"]
+        DB[("SQLite<br/>forecast log")]
+        SENT["sentiment.py<br/>news score"]
+        API["api.py<br/>FastAPI :8000"]
+        SVC <--> LEV
+        SVC <--> DB
+        SVC <--> SENT
+        SVC --> API
+    end
+
+    RSS["Google News<br/>RSS"]
+    UI["Next.js UI<br/>:3000"]
+
+    YF --> DATA --> FEAT
+    FEAT -->|"history"| EVAL
+    FEAT -->|"history"| FIT
+    FEAT -->|"next session"| SVC
+    REP --> SVC
+    PKL --> SVC
+    SENT <--> RSS
+    API <-->|"/api/*"| UI
+```
+
+Training and live forecasting share the same data and feature code. News sentiment is shown for context and is not a model input. The live price in the header is a separate 5-minute Yahoo Finance quote fetched by `service.py`.
+
+### Code layout
+
 ```
 backend/engine/
   data.py       Yahoo Finance download + local cache (14 series, 2008->today)
